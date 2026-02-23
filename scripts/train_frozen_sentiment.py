@@ -1,20 +1,18 @@
 #!/usr/bin/env python3
 """
-Frozen mmBERT-base Backbone Sentiment Classifier — Training & Evaluation
-=========================================================================
-Trains a lightweight Scikit-Learn Logistic Regression head on top of
-frozen mmBERT-base (jhu-clsp/mmBERT-base) embeddings for binary sentiment
-classification (positive/negative). Neutral detection is handled at
-inference time via confidence thresholding.
+[DEPRECATED] Sentiment LogReg Head Trainer
+==========================================
+This script is no longer used in production.
 
-Data sources:
-  - English: HuggingFace sst2 (Stanford Sentiment Treebank v2)
-  - Turkish: HuggingFace winvoker/turkish-sentiment-analysis-dataset
+Sentiment analysis is now handled by two dedicated ONNX models at inference
+time (no LogReg head required):
+  - en_sentiment : cardiffnlp/twitter-roberta-base-sentiment-latest (3-class)
+  - tr_sentiment : savasy/bert-base-turkish-sentiment-cased (2-class)
 
-Same proven pattern as train_frozen_primary.py and train_frozen_secondary.py.
+See app/services/sentiment.py for the current implementation.
+See download_models.py for the ONNX export pipeline.
 
-Usage:
-  python scripts/train_frozen_sentiment.py
+This file is kept for historical reference only.
 """
 
 import json
@@ -44,7 +42,7 @@ from sentence_transformers import SentenceTransformer
 ROOT_DIR = Path(__file__).resolve().parent.parent
 OUTPUT_DIR = ROOT_DIR / "ai-engine" / "models" / "classifiers" / "sentiment"
 
-BASE_MODEL = "jhu-clsp/mmBERT-base"
+BASE_MODEL = "Alibaba-NLP/gte-multilingual-base"  # DEPRECATED — not used at inference
 
 BATCH_SIZE = 64
 RANDOM_STATE = 42
@@ -197,7 +195,13 @@ def main():
 
     # ── 3. Extract Embeddings ───────────────────────────────────────
     log.info("\nLoading sentence-transformer: %s", BASE_MODEL)
-    model = SentenceTransformer(BASE_MODEL)
+    model = SentenceTransformer(BASE_MODEL, trust_remote_code=True)
+    
+    # Use GPU if available for faster embedding extraction
+    import torch
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = model.to(device)
+    log.info("Using device: %s", device)
 
     log.info("Extracting %d train embeddings (batch_size=%d)...", len(X_text_train), BATCH_SIZE)
     t0 = time.time()

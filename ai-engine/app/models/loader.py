@@ -1,6 +1,11 @@
 """
-ONNX model loader — loads the unified mmBERT-base backbone session
-and all LogReg classifier heads at startup.
+ONNX model loader — loads three specialized sessions at startup:
+  - gte_embeddings  : Alibaba-NLP/gte-multilingual-base (embeddings + categories)
+  - en_sentiment    : cardiffnlp/twitter-roberta-base-sentiment-latest (3-class)
+  - tr_sentiment    : savasy/bert-base-turkish-sentiment-cased (2-class)
+
+Also loads LogReg classifier heads (head_primary, head_secondary) and their
+label maps.  head_sentiment is no longer used — sentiment is direct ONNX.
 """
 
 import json
@@ -16,14 +21,16 @@ logger = logging.getLogger(__name__)
 _sessions: dict[str, ort.InferenceSession] = {}
 _session_input_names: dict[str, set[str]] = {}  # cached at load time; avoids per-call get_inputs()
 _tokenizers: dict[str, AutoTokenizer] = {}
+_sentiment_id2label: dict[str, dict[int, str]] = {}  # model_name → {int_idx: label_str}
 _classifiers: dict[str, object] = {}
 _label_maps: dict[str, dict[int, str]] = {}
 
-MODEL_NAMES = ["backbone"]
+# ONNX model names shipped to the Pi.
+ONNX_MODEL_NAMES = ["gte_embeddings", "en_sentiment", "tr_sentiment"]
 
-# Tokenizer files that must exist alongside model_quantized.onnx.
-# These are created by download_models.py / optimum export on the PC
-# and shipped to the Pi via build-and-ship.ps1 before docker build.
+# Sentiment models also require config.json for id2label mapping.
+SENTIMENT_MODEL_NAMES = {"en_sentiment", "tr_sentiment"}
+
 REQUIRED_TOKENIZER_FILES = ["tokenizer_config.json"]
 
 SESSION_OPTIONS = ort.SessionOptions()
@@ -32,46 +39,60 @@ SESSION_OPTIONS.intra_op_num_threads = 2
 SESSION_OPTIONS.inter_op_num_threads = 2
 
 
-def load_all(models_dir: Path) -> None:
-    """Load the backbone ONNX session, tokenizer, and all classifier heads."""
-    for name in MODEL_NAMES:
-        model_path = models_dir / name / "model_quantized.onnx"
+def _load_onnx_session(name: str, models_dir: Path) -> None:
+    """Load a single ONNX session and its tokenizer from ``models_dir/name``."""
+    model_dir = models_dir / name
+
+    model_path = model_dir / "model_quantized.onnx"
+    if not model_path.exists():
+        model_path = model_dir / "model.onnx"
         if not model_path.exists():
-            logger.warning("Quantized model not found: %s", model_path)
-            continue
+            logger.warning("Neither model_quantized.onnx nor model.onnx found in: %s", model_dir)
+            return
 
-        # Validate tokenizer files exist before attempting to load.
-        missing = [
-            f for f in REQUIRED_TOKENIZER_FILES
-            if not (models_dir / name / f).exists()
-        ]
-        if missing:
-            logger.error(
-                "Tokenizer files missing for '%s': %s. "
-                "Run scripts/build-and-ship.ps1 on your PC to export and ship "
-                "all model files, then redeploy.",
-                name, missing,
-            )
-            continue
-
-        logger.info("Loading ONNX session: %s", name)
-        sess = ort.InferenceSession(
-            str(model_path),
-            sess_options=SESSION_OPTIONS,
-            providers=["CPUExecutionProvider"],
+    missing = [f for f in REQUIRED_TOKENIZER_FILES if not (model_dir / f).exists()]
+    if missing:
+        logger.error(
+            "Tokenizer files missing for '%s': %s. "
+            "Run scripts/build-and-ship.ps1 on your PC to export and ship "
+            "all model files, then redeploy.",
+            name, missing,
         )
-        _sessions[name] = sess
-        # Cache allowed input names once at load time — avoids repeated
-        # get_inputs() calls on every inference invocation.
-        _session_input_names[name] = {i.name for i in sess.get_inputs()}
+        return
 
-        logger.info("Loading tokenizer from: %s", models_dir / name)
-        _tokenizers[name] = AutoTokenizer.from_pretrained(str(models_dir / name))
+    logger.info("Loading ONNX session: %s", name)
+    sess = ort.InferenceSession(
+        str(model_path),
+        sess_options=SESSION_OPTIONS,
+        providers=["CPUExecutionProvider"],
+    )
+    _sessions[name] = sess
+    _session_input_names[name] = {i.name for i in sess.get_inputs()}
 
-    logger.info("Loaded %d/%d ONNX models", len(_sessions), len(MODEL_NAMES))
+    logger.info("Loading tokenizer from: %s", model_dir)
+    _tokenizers[name] = AutoTokenizer.from_pretrained(str(model_dir))
 
-    # Load Scikit-Learn Classifiers (.joblib files)
-    # Expected: head_primary, head_secondary, head_sentiment
+    if name in SENTIMENT_MODEL_NAMES:
+        config_path = model_dir / "config.json"
+        if config_path.exists():
+            with open(config_path, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+            raw = cfg.get("id2label", {})
+            _sentiment_id2label[name] = {int(k): v for k, v in raw.items()}
+            logger.info("Loaded id2label for %s: %s", name, _sentiment_id2label[name])
+        else:
+            logger.warning("config.json missing for sentiment model '%s' — id2label unavailable", name)
+
+
+def load_all(models_dir: Path) -> None:
+    """Load all ONNX sessions, tokenizers, sentiment configs, and classifier heads."""
+    for name in ONNX_MODEL_NAMES:
+        _load_onnx_session(name, models_dir)
+
+    logger.info("Loaded %d/%d ONNX models", len(_sessions), len(ONNX_MODEL_NAMES))
+
+    # Load Scikit-Learn Classifiers (.joblib files).
+    # Expected: head_primary, head_secondary (head_sentiment no longer used).
     classifiers_dir = models_dir / "classifiers"
     if classifiers_dir.exists():
         for category_dir in classifiers_dir.iterdir():
@@ -93,7 +114,6 @@ def load_all(models_dir: Path) -> None:
             logger.info("Loading classifier: %s", clf_name)
             try:
                 _classifiers[clf_name] = joblib.load(str(joblib_file))
-                # Load the co-located label_map.json (one per directory, stem-matched by convention)
                 label_map_file = category_dir / "label_map.json"
                 if label_map_file.exists():
                     with open(label_map_file, "r", encoding="utf-8") as f:
@@ -124,6 +144,13 @@ def get_tokenizer(name: str) -> AutoTokenizer:
     return _tokenizers[name]
 
 
+def get_sentiment_id2label(name: str) -> dict[int, str]:
+    """Get the id2label mapping for a sentiment model (from config.json)."""
+    if name not in _sentiment_id2label:
+        raise RuntimeError(f"Sentiment id2label for '{name}' not loaded")
+    return _sentiment_id2label[name]
+
+
 def get_classifier(name: str) -> object:
     """Get a Scikit-Learn classifier by name (e.g. 'head_primary')."""
     if name not in _classifiers:
@@ -132,7 +159,7 @@ def get_classifier(name: str) -> object:
 
 
 def get_label_map(name: str) -> dict[int, str]:
-    """Get the label mapping for a classifier."""
+    """Get the label mapping for a LogReg classifier."""
     if name not in _label_maps:
         raise RuntimeError(f"Label map for '{name}' not loaded")
     return _label_maps[name]

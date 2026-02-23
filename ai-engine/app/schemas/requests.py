@@ -13,8 +13,9 @@ class AnalyzeBatchItem(BaseModel):
 
 
 class AnalyzeBatchRequest(BaseModel):
-    # Capped at 10 to bound peak RAM on Pi 5 when processing 8192-token inputs.
-    items: list[AnalyzeBatchItem] = Field(..., min_length=1, max_length=10)
+    # Capped at 16: token budget = embedding_max_length // len(items) for GTE.
+    # At 16 items, each gets 512 tokens (same as sentiment models' hard cap).
+    items: list[AnalyzeBatchItem] = Field(..., min_length=1, max_length=16)
 
 
 class EmbedRequest(BaseModel):
@@ -22,6 +23,6 @@ class EmbedRequest(BaseModel):
 
 
 class EmbedBatchRequest(BaseModel):
-    # Each item validated to _Text (1–50 000 chars). Capped at 10 for the same
-    # memory budget reason as AnalyzeBatchRequest.
-    texts: list[_Text] = Field(..., min_length=1, max_length=10)
+    # Each item validated to _Text (1–50 000 chars). Capped at 16 matching
+    # AnalyzeBatchRequest token budget.
+    texts: list[_Text] = Field(..., min_length=1, max_length=16)

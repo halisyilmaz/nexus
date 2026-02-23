@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Frozen mmBERT-base Backbone Secondary Category (Niche) Classifier — Training & Evaluation
-================================================================================
-Trains a lightweight Scikit-Learn Logistic Regression head on top of 
-the frozen jhu-clsp/mmBERT-base embeddings to predict
+Frozen GTE-multilingual-base Backbone Secondary Category (Niche) Classifier — Training & Evaluation
+====================================================================================================
+Trains a lightweight Scikit-Learn Logistic Regression head on top of
+the frozen Alibaba-NLP/gte-multilingual-base embeddings to predict
 secondary categories (niches).
 
 Usage:
@@ -42,7 +42,7 @@ TEST_CSV = ROOT_DIR / "datasets" / "secondary_test.csv"
 TAXONOMY_JSON = ROOT_DIR / "config" / "taxonomy" / "categories_v3.json"
 OUTPUT_DIR = ROOT_DIR / "ai-engine" / "models" / "classifiers" / "secondary_category"
 
-BASE_MODEL = "jhu-clsp/mmBERT-base"
+BASE_MODEL = "Alibaba-NLP/gte-multilingual-base"
 
 # Training hyperparameters
 MAX_SEQ_LENGTH = 512
@@ -81,15 +81,15 @@ def load_data(csv_path: Path):
     return texts, categories
 
 
-def plot_confusion_matrix(y_true, y_pred, labels, save_path):
-    cm = confusion_matrix(y_true, y_pred)
+def plot_confusion_matrix(y_true, y_pred, label_names, save_path):
+    cm = confusion_matrix(y_true, y_pred, labels=list(range(len(label_names))))
     cm_norm = cm.astype(float) / np.maximum(cm.sum(axis=1, keepdims=True), 1)
 
     # Make the figure larger for 149 niches
     fig, ax = plt.subplots(figsize=(40, 35))
     sns.heatmap(
         cm_norm, annot=False, cmap="Blues",
-        xticklabels=labels, yticklabels=labels, ax=ax, vmin=0, vmax=1,
+        xticklabels=label_names, yticklabels=label_names, ax=ax, vmin=0, vmax=1,
     )
     ax.set_xlabel("Predicted", fontsize=12)
     ax.set_ylabel("True", fontsize=12)
@@ -134,7 +134,7 @@ def plot_per_category_f1(report_df, save_path):
 # ──────────────────────────────────────────────────────────────────────
 def main():
     log.info("=" * 70)
-    log.info("Frozen mmBERT-base Secondary Category Classifier — Training Pipeline")
+    log.info("Frozen GTE-multilingual-base Secondary Category Classifier — Training Pipeline")
     log.info("=" * 70)
 
     # ── 1. Load taxonomy for ordered labels ─────────────────────────
@@ -144,6 +144,7 @@ def main():
 
     le = LabelEncoder()
     le.fit(taxonomy_labels)
+    class_names = list(le.classes_)
 
     # ── 2. Load datasets ────────────────────────────────────────────
     train_texts, train_cats = load_data(TRAIN_CSV)
@@ -152,16 +153,23 @@ def main():
     y_train = le.transform(train_cats)
     y_test = le.transform(test_cats)
 
-    # ── 3. Extract Embeddings ───────────────────────────────────────
-    log.info("\nLoading vanilla sentence-transformer: %s", BASE_MODEL)
-    model = SentenceTransformer(BASE_MODEL)
+    # ── 3. Extract Embeddings ────────────────────────────────────────
+    log.info("\nLoading sentence-transformer: %s", BASE_MODEL)
+    model = SentenceTransformer(BASE_MODEL, trust_remote_code=True)
     model.max_seq_length = MAX_SEQ_LENGTH
-    
+
+    # Use GPU if available for faster embedding extraction
+    import torch
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = model.to(device)
+    log.info("Using device: %s", device)
+
     log.info("Extracting %d train embeddings (batch_size=%d)...", len(train_texts), BATCH_SIZE)
     t0 = time.time()
+    # normalize_embeddings=True matches the CLS + L2-norm applied at inference time
     X_train = model.encode(train_texts, batch_size=BATCH_SIZE, show_progress_bar=True, normalize_embeddings=True)
     log.info("Train extraction took %.1fs", time.time() - t0)
-    
+
     log.info("Extracting %d test embeddings...", len(test_texts))
     t0 = time.time()
     X_test = model.encode(test_texts, batch_size=BATCH_SIZE, show_progress_bar=True, normalize_embeddings=True)
@@ -214,7 +222,7 @@ def main():
     )
     report_df = pd.DataFrame({
         "precision": precision, "recall": recall, "f1-score": f1_per, "support": support.astype(int),
-    }, index=taxonomy_labels)
+    }, index=class_names)
 
     weak = report_df[report_df["f1-score"] < 0.7]
     if len(weak) > 0:
@@ -230,7 +238,7 @@ def main():
     # ── 6. Save Artifacts ───────────────────────────────────────────
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    plot_confusion_matrix(y_test, y_pred, labels=taxonomy_labels, save_path=OUTPUT_DIR / "confusion_matrix.png")
+    plot_confusion_matrix(y_test, y_pred, label_names=class_names, save_path=OUTPUT_DIR / "confusion_matrix.png")
     plot_per_category_f1(report_df, save_path=OUTPUT_DIR / "f1_per_category.png")
 
     # Metrics
@@ -254,7 +262,7 @@ def main():
                 "f1": float(report_df.loc[name, "f1-score"]),
                 "support": int(report_df.loc[name, "support"]),
             }
-            for name in taxonomy_labels
+            for name in class_names
         },
     }
     with open(OUTPUT_DIR / "evaluation_metrics.json", "w", encoding="utf-8") as f:

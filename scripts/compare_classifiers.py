@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-Compare Classifiers: Zero-Shot vs. Trained Logistic Head for Secondary Category
+Compare Classifiers: Cosine (Zero-Shot) vs. Trained LogReg for Primary AND Secondary
 
-This script evaluates and compares two approaches to secondary category (niche) classification:
-1. Zero-Shot: using cosine similarity between embeddings and taxonomy niche descriptions.
-2. Trained: using the Logistic Regression head trained on the secondary dataset.
+Evaluates two approaches on held-out test datasets:
+  1. Cosine similarity against taxonomy description embeddings (zero-shot).
+  2. Trained Logistic Regression heads (head_primary, head_secondary).
 
-The evaluation mimics a hierarchical logic by providing the true primary
-category as a constraint/hint, allowing us to focus specifically on the
-model's ability to pick the right niche within a known parent category.
+Primary evaluation uses the primary test dataset directly.
+Secondary evaluation constrains predictions to niches under the *true*
+primary category (simulating the hierarchical inference pipeline).
 
 Usage:
   python scripts/compare_classifiers.py
@@ -16,7 +16,6 @@ Usage:
 
 import json
 import logging
-import os
 import time
 from pathlib import Path
 
@@ -24,205 +23,243 @@ import joblib
 import numpy as np
 import pandas as pd
 from sentence_transformers import SentenceTransformer
-from sklearn.metrics import accuracy_score, f1_score, classification_report
+from sklearn.metrics import accuracy_score, f1_score
 
-# We import the zero-shot matching logic if available.
-# Since app/services/embedding.py requires the API context to be fully loaded,
-# we will re-implement the pure numpy cosine similarity logic here to be standalone,
-# using the exported embeddings if they exist, or generating them fresh from the taxonomy.
-
+# ──────────────────────────────────────────────────────────────────────
+# Configuration
+# ──────────────────────────────────────────────────────────────────────
 ROOT_DIR = Path(__file__).resolve().parent.parent
-TEST_CSV = ROOT_DIR / "datasets" / "secondary_test.csv"
 TAXONOMY_JSON = ROOT_DIR / "config" / "taxonomy" / "categories_v3.json"
-TRAINED_MODEL_PATH = ROOT_DIR / "ai-engine" / "models" / "classifiers" / "secondary_category" / "head_secondary.joblib"
-LABEL_MAP_PATH = ROOT_DIR / "ai-engine" / "models" / "classifiers" / "secondary_category" / "label_map.json"
 
-BASE_MODEL = "jhu-clsp/mmBERT-base"
+PRIMARY_TEST_CSV = ROOT_DIR / "datasets" / "test_primary_category_final_clean.csv"
+SECONDARY_TEST_CSV = ROOT_DIR / "datasets" / "secondary_test.csv"
+
+CLF_DIR = ROOT_DIR / "ai-engine" / "models" / "classifiers"
+PRIMARY_HEAD = CLF_DIR / "primary_category" / "head_primary.joblib"
+PRIMARY_LMAP = CLF_DIR / "primary_category" / "label_map.json"
+SECONDARY_HEAD = CLF_DIR / "secondary_category" / "head_secondary.joblib"
+SECONDARY_LMAP = CLF_DIR / "secondary_category" / "label_map.json"
+
+BASE_MODEL = "Alibaba-NLP/gte-multilingual-base"
+BATCH_SIZE = 32
 
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s │ %(levelname)-8s │ %(message)s",
+    format="%(asctime)s | %(levelname)-8s | %(message)s",
     datefmt="%H:%M:%S",
 )
 log = logging.getLogger("compare-classifiers")
 
 
-def _normalize(vectors: np.ndarray) -> np.ndarray:
-    norms = np.linalg.norm(vectors, axis=-1, keepdims=True)
-    norms = np.where(norms == 0, 1, norms)
-    return vectors / norms
-
-
-# No prefix convention for mmBERT-base (unlike E5's query:/passage: prefixes)
-
-
-def load_test_data() -> pd.DataFrame:
-    df = pd.read_csv(TEST_CSV)
-    return df
-
-
-def load_taxonomy_data():
-    with open(TAXONOMY_JSON, encoding="utf-8") as f:
+# ──────────────────────────────────────────────────────────────────────
+# Helpers
+# ──────────────────────────────────────────────────────────────────────
+def _load_json(path: Path) -> dict:
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
-def build_taxonomy_embeddings(model, taxonomy_data):
-    """Generates embeddings for all niches mapped by their parent category."""
-    log.info("Building embeddings for all categories and niches...")
-    category_to_niches = {}
-    
+def _load_head(joblib_path: Path, lmap_path: Path):
+    """Load a LogReg head + label map.  Returns (clf, label_list) or (None, None)."""
+    if not joblib_path.exists() or not lmap_path.exists():
+        log.warning("Head not found: %s", joblib_path)
+        return None, None
+    clf = joblib.load(joblib_path)
+    raw = _load_json(lmap_path)
+    labels = [raw[str(i)] for i in clf.classes_]
+    return clf, labels
+
+
+def _build_taxonomy(model, taxonomy_data: dict) -> dict:
+    """Build taxonomy embeddings keyed by primary name.
+
+    Returns dict[primary_name] -> {"names": [...], "embeddings": (N, 768)}.
+    Also returns a flat list of primary descriptions for primary-level cosine.
+    """
+    primaries = {"names": [], "descriptions": [], "embeddings": None}
+    secondaries: dict[str, dict] = {}
+
     for cat in taxonomy_data["categories"]:
-        cat_name = cat["name"]
-        niche_names = []
-        niche_descriptions = []
-        
-        for niche in cat["niches"]:
-            niche_names.append(niche["name"])
-            # Format according to best practices: name + description
-            text = f"{niche['name']}: {niche['description']}"
-            niche_descriptions.append(text)
-            
-        # mmBERT-base: no prefix convention needed
-        embs = model.encode(niche_descriptions, show_progress_bar=False, normalize_embeddings=True)
-        
-        category_to_niches[cat_name] = {
-            "names": niche_names,
-            "embeddings": _normalize(embs)
-        }
-    return category_to_niches
+        name = cat["name"]
+        primaries["names"].append(name)
+        primaries["descriptions"].append(cat["description"])
+
+        niche_names, niche_texts = [], []
+        for n in cat["niches"]:
+            niche_names.append(n["name"])
+            niche_texts.append(n["description"])
+
+        # GTE multilingual: no prefix convention needed
+        embs = model.encode(niche_texts, show_progress_bar=False, normalize_embeddings=True) \
+            if niche_texts else np.empty((0, 768), dtype=np.float32)
+        secondaries[name] = {"names": niche_names, "embeddings": embs}
+
+    primaries["embeddings"] = model.encode(
+        primaries["descriptions"], show_progress_bar=False, normalize_embeddings=True,
+    )
+    return {"primaries": primaries, "secondaries": secondaries}
 
 
+def _report(title: str, y_true, y_pred_cosine, y_pred_trained) -> None:
+    """Print a comparison table for one classification level."""
+    acc_zs = accuracy_score(y_true, y_pred_cosine)
+    f1_zs = f1_score(y_true, y_pred_cosine, average="macro", zero_division=0)
+    acc_tr = accuracy_score(y_true, y_pred_trained)
+    f1_tr = f1_score(y_true, y_pred_trained, average="macro", zero_division=0)
+
+    log.info("")
+    log.info("+" + "-" * 50 + "+")
+    log.info("| %-48s |", title)
+    log.info("+" + "=" * 50 + "+")
+    log.info("| %-28s  Acc=%0.4f  F1=%0.4f |", "Cosine (zero-shot)", acc_zs, f1_zs)
+    log.info("| %-28s  Acc=%0.4f  F1=%0.4f |", "LogReg (trained)", acc_tr, f1_tr)
+    log.info("+" + "-" * 50 + "+")
+    diff = acc_tr - acc_zs
+    winner = "LogReg" if diff > 0.005 else "Cosine" if diff < -0.005 else "Tie"
+    log.info("  Winner: %s  (delta=%.2f%%)", winner, diff * 100)
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Primary evaluation
+# ──────────────────────────────────────────────────────────────────────
+def _eval_primary(embs: np.ndarray, y_true: list[str], taxonomy: dict) -> None:
+    """Compare cosine vs LogReg for primary category classification."""
+    pri = taxonomy["primaries"]
+    pri_names = pri["names"]
+    pri_embs = pri["embeddings"]
+
+    # -- Cosine --
+    scores = embs @ pri_embs.T  # (N, P)
+    y_cosine = [pri_names[int(np.argmax(scores[i]))] for i in range(len(y_true))]
+
+    # -- LogReg --
+    clf, labels = _load_head(PRIMARY_HEAD, PRIMARY_LMAP)
+    if clf is not None:
+        probs = clf.predict_proba(embs)
+        y_trained = [labels[int(np.argmax(probs[i]))] for i in range(len(y_true))]
+    else:
+        log.warning("head_primary not found — skipping LogReg primary eval")
+        y_trained = y_cosine  # fallback for display
+
+    _report("PRIMARY CLASSIFICATION", y_true, y_cosine, y_trained)
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Secondary evaluation
+# ──────────────────────────────────────────────────────────────────────
+def _eval_secondary(embs: np.ndarray, y_true_pri: list[str],
+                    y_true_sec: list[str], taxonomy: dict) -> None:
+    """Compare cosine vs LogReg for secondary classification.
+
+    Predictions are constrained to niches under the *true* primary.
+    """
+    secs = taxonomy["secondaries"]
+
+    clf, labels = _load_head(SECONDARY_HEAD, SECONDARY_LMAP)
+    trained_probs = clf.predict_proba(embs) if clf is not None else None
+
+    y_cosine, y_trained = [], []
+
+    for i in range(len(y_true_sec)):
+        pri = y_true_pri[i]
+        q = embs[i]
+
+        if pri not in secs or not secs[pri]["names"]:
+            y_cosine.append("UNKNOWN")
+            y_trained.append("UNKNOWN")
+            continue
+
+        valid_names = secs[pri]["names"]
+        valid_embs = secs[pri]["embeddings"]
+
+        # -- Cosine --
+        cos_scores = valid_embs @ q
+        y_cosine.append(valid_names[int(np.argmax(cos_scores))])
+
+        # -- LogReg (masked to valid niches) --
+        if trained_probs is not None:
+            valid_idx = [j for j, n in enumerate(labels) if n in valid_names]
+            if valid_idx:
+                masked = trained_probs[i][valid_idx]
+                y_trained.append(labels[valid_idx[int(np.argmax(masked))]])
+            else:
+                y_trained.append(labels[int(np.argmax(trained_probs[i]))])
+        else:
+            y_trained.append(y_cosine[-1])
+
+    _report("SECONDARY CLASSIFICATION (constrained by true primary)", y_true_sec, y_cosine, y_trained)
+
+    # Per-primary breakdown
+    pri_cats = sorted(set(y_true_pri))
+    log.info("")
+    log.info("%-25s | %4s | %7s | %7s | %s", "Primary", "N", "ZS Acc", "TR Acc", "Winner")
+    log.info("-" * 70)
+    for cat in pri_cats:
+        mask = [p == cat for p in y_true_pri]
+        if not any(mask):
+            continue
+        n = sum(mask)
+        ts = [s for s, m in zip(y_true_sec, mask) if m]
+        zs = [s for s, m in zip(y_cosine, mask) if m]
+        tr = [s for s, m in zip(y_trained, mask) if m]
+        az, at = accuracy_score(ts, zs), accuracy_score(ts, tr)
+        d = at - az
+        w = "LogReg" if d > 0.01 else "Cosine" if d < -0.01 else "Tie"
+        log.info("%-25s | %4d | %0.4f  | %0.4f  | %s (%+.1f%%)", cat[:25], n, az, at, w, d * 100)
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Main
+# ──────────────────────────────────────────────────────────────────────
 def main():
     log.info("=" * 70)
-    log.info("Evaluating Zero-Shot vs Trained Secondary Classification")
+    log.info("  Cosine vs LogReg — Primary AND Secondary Classification")
     log.info("=" * 70)
-    
-    if not TRAINED_MODEL_PATH.exists():
-        log.error(f"Trained model not found at {TRAINED_MODEL_PATH}. Run train_frozen_secondary.py first.")
-        return
 
-    # 1. Load data
-    df = pd.read_csv(TEST_CSV)
-    log.info("Loaded %d test samples from %s", len(df), TEST_CSV.name)
-    
-    # Ensure there are no NaNs in target columns
-    df = df.dropna(subset=['label', 'label_secondary'])
-    
-    true_primaries = df["label"].tolist()
-    true_secondaries = df["label_secondary"].tolist()
-    texts = df["text"].tolist()
+    taxonomy_data = _load_json(TAXONOMY_JSON)
 
-    # 2. Extract Embeddings
-    log.info("\nLoading sentence-transformer: %s", BASE_MODEL)
-    model = SentenceTransformer(BASE_MODEL)
-    
-    # We embed the queries
-    log.info("Extracting embeddings for %d queries...", len(texts))
-    t0 = time.time()
-    query_embs = model.encode(texts, batch_size=32, show_progress_bar=True, normalize_embeddings=True)
-    query_embs = _normalize(query_embs)
-    log.info("Query extraction took %.1fs", time.time() - t0)
+    # 1. Load model + build taxonomy
+    log.info("Loading sentence-transformer: %s", BASE_MODEL)
+    model = SentenceTransformer(BASE_MODEL, trust_remote_code=True)
+    taxonomy = _build_taxonomy(model, taxonomy_data)
 
-    # 3. Setup Zero-Shot Classifier
-    taxonomy_data = load_taxonomy_data()
-    taxonomy_cache = build_taxonomy_embeddings(model, taxonomy_data)
+    # 2. Primary evaluation
+    if PRIMARY_TEST_CSV.exists():
+        log.info("\n--- PRIMARY EVALUATION ---")
+        df_pri = pd.read_csv(PRIMARY_TEST_CSV).dropna(subset=["category"])
+        log.info("Primary test set: %d samples", len(df_pri))
+        t0 = time.time()
+        pri_embs = model.encode(
+            df_pri["text"].tolist(), batch_size=BATCH_SIZE,
+            show_progress_bar=True, normalize_embeddings=True,
+        )
+        log.info("Embedding extraction: %.1fs", time.time() - t0)
+        _eval_primary(pri_embs, df_pri["category"].tolist(), taxonomy)
+    else:
+        log.warning("Primary test CSV not found: %s — skipping", PRIMARY_TEST_CSV)
 
-    # 4. Setup Trained Classifier
-    log.info("\nLoading trained Logistic Regression model...")
-    clf = joblib.load(TRAINED_MODEL_PATH)
-    
-    with open(LABEL_MAP_PATH, encoding="utf-8") as f:
-        label_map_dict = json.load(f)
+    # 3. Secondary evaluation
+    if SECONDARY_TEST_CSV.exists():
+        log.info("\n--- SECONDARY EVALUATION ---")
+        df_sec = pd.read_csv(SECONDARY_TEST_CSV).dropna(subset=["label", "label_secondary"])
+        log.info("Secondary test set: %d samples", len(df_sec))
+        t0 = time.time()
+        sec_embs = model.encode(
+            df_sec["text"].tolist(), batch_size=BATCH_SIZE,
+            show_progress_bar=True, normalize_embeddings=True,
+        )
+        log.info("Embedding extraction: %.1fs", time.time() - t0)
+        _eval_secondary(
+            sec_embs,
+            df_sec["label"].tolist(),
+            df_sec["label_secondary"].tolist(),
+            taxonomy,
+        )
+    else:
+        log.warning("Secondary test CSV not found: %s — skipping", SECONDARY_TEST_CSV)
 
-    # The model might only have been trained on a subset of the 149 niches.
-    # clf.classes_ contains the actual integer labels (from the LabelEncoder) that correspond to the columns of trained_probs.
-    trained_labels_for_probs = [label_map_dict[str(cls_idx)] for cls_idx in clf.classes_]
-    
-    # Get all class probabilities for all samples at once
-    log.info("Predicting probabilities from trained model...")
-    t0 = time.time()
-    trained_probs = clf.predict_proba(query_embs)
-    log.info("Trained prediction took %.1fs", time.time() - t0)
+    log.info("\n=== COMPARISON COMPLETE ===")
 
-    # 5. Evaluate
-    log.info("\nEvaluating approach comparisons constrained by True Primary Category...")
-    
-    y_pred_zeroshot = []
-    y_pred_trained = []
-    
-    for i in range(len(df)):
-        true_primary = true_primaries[i]
-        q_emb = query_embs[i]
-        
-        # We need the list of valid niches for THIS primary category
-        if true_primary not in taxonomy_cache:
-            # If primary label in data doesn't match taxonomy, default to raw prediction
-            y_pred_zeroshot.append("UNKNOWN")
-            # For trained mask, just take argmax over all available classes
-            y_pred_trained.append(trained_labels_for_probs[np.argmax(trained_probs[i])])
-            continue
-            
-        valid_niche_names = taxonomy_cache[true_primary]["names"]
-        
-        # ===== ZERO SHOT EVALUATION =====
-        valid_embs = taxonomy_cache[true_primary]["embeddings"]
-        # cosine similarity
-        scores = valid_embs @ q_emb
-        best_idx = int(np.argmax(scores))
-        y_pred_zeroshot.append(valid_niche_names[best_idx])
-        
-        # ===== TRAINED MODEL EVALUATION =====
-        # Mask probabilities using the valid niches only
-        # Find indices in trained_labels_for_probs corresponding to valid_niche_names
-        valid_indices = [j for j, name in enumerate(trained_labels_for_probs) if name in valid_niche_names]
-        
-        if valid_indices:
-            # Get subset of probabilities
-            masked_probs = trained_probs[i][valid_indices]
-            best_valid_idx = valid_indices[np.argmax(masked_probs)]
-            y_pred_trained.append(trained_labels_for_probs[best_valid_idx])
-        else:
-            # Fallback if somehow no valid niches are in the trained model
-            y_pred_trained.append(trained_labels_for_probs[np.argmax(trained_probs[i])])
-
-    # 6. Report metrics
-    acc_zs = accuracy_score(true_secondaries, y_pred_zeroshot)
-    f1_zs = f1_score(true_secondaries, y_pred_zeroshot, average="macro")
-    
-    acc_tr = accuracy_score(true_secondaries, y_pred_trained)
-    f1_tr = f1_score(true_secondaries, y_pred_trained, average="macro")
-    
-    log.info("\n┌───────────────────────────────────────────────┐")
-    log.info("│        SECONDARY CLASSIFICATION RESULTS       │")
-    log.info("┝━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┥")
-    log.info("│ Zero-Shot Accuracy:      %.4f                │", acc_zs)
-    log.info("│ Zero-Shot F1 (macro):    %.4f                │", f1_zs)
-    log.info("├───────────────────────────────────────────────┤")
-    log.info("│ Trained Accuracy:        %.4f                │", acc_tr)
-    log.info("│ Trained F1 (macro):      %.4f                │", f1_tr)
-    log.info("└───────────────────────────────────────────────┘\n")
-
-    # Optionally print per-primary comparison
-    primary_cats = sorted(list(set(true_primaries)))
-    log.info(f"{'Primary Category':<25} | {'N' :<4} | {'ZS Acc' :<7} | {'Tr Acc' :<7} | {'Win/Loss':<10}")
-    log.info("-" * 70)
-    
-    for cat in primary_cats:
-        mask = [p == cat for p in true_primaries]
-        if not any(mask): continue
-        n = sum(mask)
-        
-        ts_subset = [s for s, m in zip(true_secondaries, mask) if m]
-        zs_subset = [s for s, m in zip(y_pred_zeroshot, mask) if m]
-        tr_subset = [s for s, m in zip(y_pred_trained, mask) if m]
-        
-        acc_z = accuracy_score(ts_subset, zs_subset)
-        acc_t = accuracy_score(ts_subset, tr_subset)
-        
-        diff = acc_t - acc_z
-        indicator = "🟢 TR wins" if diff > 0.01 else "🔴 ZS wins" if diff < -0.01 else "⚪ Tie"
-        
-        log.info(f"{cat[:25]:<25} | {n:<4} | {acc_z:.4f}  | {acc_t:.4f}  | {indicator} (+{diff*100:+.1f}%)")
 
 if __name__ == "__main__":
     main()

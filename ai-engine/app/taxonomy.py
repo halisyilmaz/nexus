@@ -47,7 +47,7 @@ def load_taxonomy(taxonomy_dir: Path) -> None:
 def compute_taxonomy_embeddings(embed_fn) -> None:
     """Pre-compute embeddings for all primary, subcategory, and mood descriptions.
 
-    mmBERT doesn't use any prefix convention (unlike E5's passage:/query:).
+    GTE multilingual doesn't use any prefix convention (unlike E5's passage:/query:).
     """
     global _primary_embeddings, _subcategory_embeddings, _mood_embeddings
 

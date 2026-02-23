@@ -1,7 +1,15 @@
 """
-Embedding service — unified mmBERT-base backbone.
-No prefix convention (unlike E5's passage:/query:).
-Also handles classification via cosine similarity against taxonomy embeddings.
+Embedding service — Alibaba-NLP/gte-multilingual-base backbone.
+
+GTE ONNX output structure (torch.onnx.export wrapper, download_models.py):
+  outputs[0] = sentence_embedding  (batch × 768)  ← single output, use this
+  The GTEEmbeddingWrapper bakes CLS pooling (last_hidden_state[:, 0, :]) and
+  L2-normalisation directly into the ONNX graph, so no post-processing needed.
+  Inputs: input_ids, attention_mask  (no token_type_ids — GTE omits them).
+
+Dynamic token budget: effective_max_length = embedding_max_length // len(texts)
+so a 16-item batch gets 512 tokens each (same as sentiment cap) while a
+single long transcript gets the full 8192.
 """
 
 import logging
@@ -19,42 +27,120 @@ from app.taxonomy import (
 logger = logging.getLogger(__name__)
 
 
-def _normalize(vectors: np.ndarray) -> np.ndarray:
-    norms = np.linalg.norm(vectors, axis=-1, keepdims=True)
-    norms = np.where(norms == 0, 1, norms)
-    return vectors / norms
+def embed_texts(texts: list[str], max_length: int | None = None) -> np.ndarray:
+    """Embed a list of texts using GTE-multilingual-base.
 
+    Uses the torch.onnx.export GTE model; output[0] is the sentence embedding
+    (CLS pooling + L2-norm baked into the ONNX graph — no post-processing needed).
 
-def embed_texts(texts: list[str]) -> np.ndarray:
-    """Embed a list of texts using the unified mmBERT-base backbone.
+    Args:
+        texts:      list of input strings
+        max_length: token truncation limit; if None, computes dynamically as
+                    ``embedding_max_length // len(texts)`` to honour the token
+                    budget (num_items × max_length ≤ 8192).
 
-    No prefix convention — mmBERT doesn't use passage:/query: prefixes.
-    Returns numpy array of shape (N, 768), L2-normalized.
+    Returns:
+        numpy array of shape (N, 768), L2-normalised.
     """
-    session = get_session("backbone")
-    tokenizer = get_tokenizer("backbone")
+    session = get_session("gte_embeddings")
+    tokenizer = get_tokenizer("gte_embeddings")
+
+    effective_max = max_length if max_length is not None else (
+        settings.embedding_max_length // max(len(texts), 1)
+    )
+    effective_max = max(effective_max, 1)
 
     inputs = tokenizer(
         texts,
         return_tensors="np",
         truncation=True,
-        max_length=settings.backbone_max_length,
-        padding=True,
+        max_length=effective_max,
+        padding="longest",
     )
 
-    # Use input names cached at model load time — avoids repeated get_inputs() syscall.
-    input_names = get_session_input_names("backbone")
+    # Filter to only input tensors the model actually accepts (e.g. no token_type_ids).
+    input_names = get_session_input_names("gte_embeddings")
     ort_inputs = {k: v for k, v in inputs.items() if k in input_names}
-    outputs = session.run(None, ort_inputs)[0]
 
-    # Mean pooling over token dimension
-    attention_mask = inputs["attention_mask"]
-    mask_expanded = np.expand_dims(attention_mask, axis=-1).astype(np.float32)
-    sum_embeddings = np.sum(outputs * mask_expanded, axis=1)
-    sum_mask = np.sum(mask_expanded, axis=1)
-    embeddings = sum_embeddings / np.maximum(sum_mask, 1e-9)
+    # outputs[0] = sentence_embedding (batch × 768).
+    # CLS pooling + L2-norm are baked into the ONNX graph by GTEEmbeddingWrapper.
+    embeddings = session.run(None, ort_inputs)[0]
 
-    return _normalize(embeddings)
+    return embeddings.astype(np.float32)
+
+
+def _primary_scores(
+    emb_1d: np.ndarray,
+    primary_names: list[str],
+    primary_embs: np.ndarray,
+) -> np.ndarray:
+    """Compute per-primary scores via LogReg head (preferred) or cosine fallback."""
+    if is_loaded("head_primary"):
+        head = get_classifier("head_primary")
+        lmap = get_label_map("head_primary")
+        probs = head.predict_proba(emb_1d.reshape(1, -1))[0]
+        # Map through clf.classes_ — predict_proba columns align with classes_, not 0..N
+        scores = np.zeros(len(primary_names), dtype=np.float32)
+        for col_idx, prob in enumerate(probs):
+            cat_name = lmap[int(head.classes_[col_idx])]
+            if cat_name in primary_names:
+                scores[primary_names.index(cat_name)] = float(prob)
+        return scores
+    return (primary_embs @ emb_1d).astype(np.float32)
+
+
+def _secondary_scores_for_primary(
+    emb_1d: np.ndarray,
+    primary_idx: int,
+) -> np.ndarray:
+    """Compute per-subcategory scores within one primary.
+
+    Uses head_secondary LogReg (masked to valid niches) when loaded,
+    cosine similarity against taxonomy embeddings otherwise.
+    """
+    sub_names = get_subcategory_names(primary_idx)
+    if not sub_names:
+        return np.empty(0, dtype=np.float32)
+
+    if is_loaded("head_secondary"):
+        head = get_classifier("head_secondary")
+        lmap = get_label_map("head_secondary")
+        all_probs = head.predict_proba(emb_1d.reshape(1, -1))[0]
+        # Map through clf.classes_ — predict_proba columns align with classes_, not 0..N
+        col_names = [lmap[int(c)] for c in head.classes_]
+        scores = np.zeros(len(sub_names), dtype=np.float32)
+        for j, niche in enumerate(sub_names):
+            if niche in col_names:
+                scores[j] = float(all_probs[col_names.index(niche)])
+        return scores
+
+    sub_embs = get_subcategory_embeddings(primary_idx)
+    return (sub_embs @ emb_1d).astype(np.float32)
+
+
+def _best_secondary_across_candidates(
+    emb_1d: np.ndarray,
+    candidates: list[int],
+) -> tuple[int | None, float, np.ndarray | None]:
+    """Pick the (primary, secondary) pair with the highest score across candidate primaries.
+
+    Returns (best_primary_idx, best_sub_score, winning_sub_scores_array).
+    """
+    best_primary_idx: int | None = None
+    best_sub_score = -1.0
+    winning_sub_scores: np.ndarray | None = None
+
+    for pidx in candidates:
+        sub_scores = _secondary_scores_for_primary(emb_1d, pidx)
+        if sub_scores.size == 0:
+            continue
+        top_val = float(sub_scores.max())
+        if top_val > best_sub_score:
+            best_primary_idx = pidx
+            best_sub_score = top_val
+            winning_sub_scores = sub_scores
+
+    return best_primary_idx, best_sub_score, winning_sub_scores
 
 
 def _classify_moods(emb_1d: np.ndarray, top_k: int = 3) -> list[dict]:
@@ -76,14 +162,17 @@ def _resolve_subcategory(
 ) -> tuple[str | None, float | None, list[dict]]:
     """Find best subcategory within a locked primary.
 
+    Uses head_secondary LogReg when loaded (masked to valid niches under this
+    primary), falls back to cosine similarity against taxonomy embeddings.
+
     Returns (secondary_name, secondary_score, top_secondaries).
     """
-    sub_embs = get_subcategory_embeddings(primary_idx)
-    if sub_embs.shape[0] == 0:
-        return None, None, []
-    sub_scores = sub_embs @ emb_1d
-    sub_sorted = np.argsort(sub_scores)[::-1][:top_k]
     sub_names = get_subcategory_names(primary_idx)
+    if not sub_names:
+        return None, None, []
+
+    sub_scores = _secondary_scores_for_primary(emb_1d, primary_idx)
+    sub_sorted = np.argsort(sub_scores)[::-1][:top_k]
     best_idx = int(sub_sorted[0])
     top_secondaries = [
         {"name": sub_names[int(j)], "score": round(float(sub_scores[j]), 4)}
@@ -160,20 +249,8 @@ def _classify_single_emb(
     # ── No hints: full gap-based two-stage classification ────────────────
     gap_threshold = settings.classification_gap_threshold
 
-    # Stage 1: Primary scores
-    if is_loaded("head_primary"):
-        head_primary = get_classifier("head_primary")
-        label_map = get_label_map("head_primary")
-        probs = head_primary.predict_proba(emb_1d.reshape(1, -1))[0]
-        primary_scores = np.zeros(len(primary_names), dtype=np.float32)
-        for i, p in enumerate(probs):
-            cat_name = label_map[i]
-            if cat_name in primary_names:
-                idx = primary_names.index(cat_name)
-                primary_scores[idx] = float(p)
-    else:
-        primary_scores = primary_embs @ emb_1d  # (N_primaries,)
-
+    # Stage 1: Primary scores (LogReg head → cosine fallback)
+    primary_scores = _primary_scores(emb_1d, primary_names, primary_embs)
     sorted_idx = np.argsort(primary_scores)[::-1]
 
     gap_1_2 = float(primary_scores[sorted_idx[0]] - primary_scores[sorted_idx[1]])
@@ -192,23 +269,10 @@ def _classify_single_emb(
         for i in sorted_idx[:top_k]
     ]
 
-    # Stage 2: Subcategory resolution
-    best_primary_idx: int | None = None
-    best_secondary_idx: int | None = None
-    best_sub_score = -1.0
-    winning_sub_scores: np.ndarray | None = None
-
-    for primary_idx in candidates:
-        sub_embs = get_subcategory_embeddings(primary_idx)
-        if sub_embs.shape[0] == 0:
-            continue
-        sub_scores = sub_embs @ emb_1d
-        top_sub_idx = int(np.argmax(sub_scores))
-        if float(sub_scores[top_sub_idx]) > best_sub_score:
-            best_primary_idx = primary_idx
-            best_secondary_idx = top_sub_idx
-            best_sub_score = float(sub_scores[top_sub_idx])
-            winning_sub_scores = sub_scores
+    # Stage 2: Subcategory resolution (LogReg head → cosine fallback)
+    best_primary_idx, best_sub_score, winning_sub_scores = _best_secondary_across_candidates(
+        emb_1d, candidates,
+    )
 
     top_secondaries: list[dict] = []
     if best_primary_idx is not None and winning_sub_scores is not None:
@@ -223,10 +287,10 @@ def _classify_single_emb(
         best_primary_idx = int(sorted_idx[0])
 
     primary_cat = primary_names[best_primary_idx]
-    secondary_cat = (
-        get_subcategory_names(best_primary_idx)[best_secondary_idx]
-        if best_secondary_idx is not None else None
-    )
+    sub_names = get_subcategory_names(best_primary_idx)
+    secondary_cat = None
+    if winning_sub_scores is not None:
+        secondary_cat = sub_names[int(np.argmax(winning_sub_scores))]
 
     return {
         "primary_category": primary_cat,
@@ -249,12 +313,12 @@ def classify_article_hierarchical(
     """Hierarchical classification for a single article.
 
     Args:
-        embedding: 768-dim embedding (will be normalized internally)
+        embedding: 768-dim L2-normalised embedding (from ONNX graph)
         top_k: number of top entries to return for UI display
         primary_hint: if set, locks primary category (from feed metadata)
         secondary_hint: if set with primary_hint, skips classification entirely
     """
-    emb = _normalize(embedding.reshape(1, -1))[0]  # (768,)
+    emb = embedding.reshape(-1)  # (768,) — already L2-normalised by ONNX graph
     return _classify_single_emb(emb, top_k=top_k, primary_hint=primary_hint, secondary_hint=secondary_hint)
 
 
@@ -273,12 +337,14 @@ def _classify_batch_no_hints(embs: np.ndarray, top_k: int) -> list[dict]:
     if is_loaded("head_primary"):
         head_primary = get_classifier("head_primary")
         label_map = get_label_map("head_primary")
-        probs = head_primary.predict_proba(embs)  # (N, num_classes)
+        probs = head_primary.predict_proba(embs)  # (N, len(classes_))
         all_primary_scores = np.zeros((n, num_primaries), dtype=np.float32)
-        for clf_idx, cat_name in label_map.items():
+        # Map through clf.classes_ — predict_proba columns align with classes_
+        for col_idx, cls_val in enumerate(head_primary.classes_):
+            cat_name = label_map[int(cls_val)]
             if cat_name in primary_names:
                 tax_idx = primary_names.index(cat_name)
-                all_primary_scores[:, tax_idx] = probs[:, clf_idx]
+                all_primary_scores[:, tax_idx] = probs[:, col_idx]
     else:
         all_primary_scores = embs @ primary_embs.T  # (N, P)
 
@@ -307,23 +373,10 @@ def _classify_batch_no_hints(embs: np.ndarray, top_k: int) -> list[dict]:
             for j in s_idx[:top_k]
         ]
 
-        best_primary_idx: int | None = None
-        best_secondary_idx: int | None = None
-        best_sub_score = -1.0
-        winning_sub_scores: np.ndarray | None = None
         emb_i = embs[i]
-
-        for pidx in candidates:
-            sub_embs = get_subcategory_embeddings(pidx)
-            if sub_embs.shape[0] == 0:
-                continue
-            sub_scores = sub_embs @ emb_i
-            top_sub = int(np.argmax(sub_scores))
-            if float(sub_scores[top_sub]) > best_sub_score:
-                best_primary_idx = pidx
-                best_secondary_idx = top_sub
-                best_sub_score = float(sub_scores[top_sub])
-                winning_sub_scores = sub_scores
+        best_primary_idx, best_sub_score, winning_sub_scores = _best_secondary_across_candidates(
+            emb_i, candidates,
+        )
 
         top_secondaries: list[dict] = []
         if best_primary_idx is not None and winning_sub_scores is not None:
@@ -338,10 +391,10 @@ def _classify_batch_no_hints(embs: np.ndarray, top_k: int) -> list[dict]:
             best_primary_idx = int(s_idx[0])
 
         primary_cat = primary_names[best_primary_idx]
-        secondary_cat = (
-            get_subcategory_names(best_primary_idx)[best_secondary_idx]
-            if best_secondary_idx is not None else None
-        )
+        sub_names = get_subcategory_names(best_primary_idx)
+        secondary_cat = None
+        if winning_sub_scores is not None:
+            secondary_cat = sub_names[int(np.argmax(winning_sub_scores))]
 
         m_sorted = all_mood_sorted[i]
         m_scores = all_mood_scores[i]
@@ -399,7 +452,7 @@ def classify_articles_batch_hierarchical(
     if primary_embs is None or mood_emb is None:
         return [empty] * n
 
-    embs = _normalize(embeddings)  # (N, 768)
+    embs = embeddings  # already L2-normalised by ONNX graph
 
     # Partition indices by whether the article carries a feed-level hint.
     if category_hints is not None:

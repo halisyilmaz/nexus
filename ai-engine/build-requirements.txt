@@ -1,6 +1,7 @@
 # Build-only dependencies — used on Windows PC to export, quantize, and train.
 # Never installed on the Raspberry Pi. See scripts/build-and-ship.ps1.
 torch
+onnxscript  # required by torch>=2.5 ONNX exporter internals
 optimum[onnxruntime]
 transformers>=4.48
 sentence-transformers>=3.0

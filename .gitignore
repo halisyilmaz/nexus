@@ -28,3 +28,8 @@ Thumbs.db
 # IDE
 .idea/
 .vscode/
+
+
+# CSV & XLSX files
+*.csv
+*.xlsx

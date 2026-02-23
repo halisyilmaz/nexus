@@ -1,0 +1,217 @@
+SetFit Training Dataset Report
+Generated with seed: 42
+Source: SetFit Training dataset cleanV2.csv
+Source rows: 4648
+After filtering: 4266 clean rows
+Near-duplicates removed: 79
+Min text words: 18
+Max text words (truncation): 512
+Min title words: 3
+Jaccard dedup threshold: 0.65
+
+======================================================================
+  Primary Category Dataset
+======================================================================
+  Target per label: 64 train + 16 test
+  Language split target: 50% EN / 50% TR
+  Valid labels: 19
+
+  Label                                Pool  Train  Test  EN/TR Train  EN/TR Test  Short
+  ---------------------------------- ----- ------ ----- ------------ ----------- ------
+  animals_nature                         36     20    16         15/5         8/8     44
+  business_industry                     261     64    16        32/32         8/8      0
+  disasters_weather                     110     64    16        18/46         8/8      0
+  education                              48     32    16         7/25         8/8     32
+  entertainment_media                   522     64    16        32/32         8/8      0
+  environment_energy                     81     64    16        12/52         8/8      0
+  finance_economy                       257     64    16        32/32         8/8      0
+  food_drink                             76     60    16        34/26         8/8      4
+  gaming                                160     64    16        32/32         8/8      0
+  health_medicine                       114     64    16        32/32         8/8      0
+  law_crime                             218     64    16        32/32         8/8      0
+  lifestyle_leisure                     183     64    16        32/32         8/8      0
+  politics_government                   208     64    16        32/32         8/8      0
+  science_research                      204     64    16        32/32         8/8      0
+  society_culture                       192     64    16        32/32         8/8      0
+  sports                                539     64    16        32/32         8/8      0
+  technology                            791     64    16        32/32         8/8      0
+  vehicles_transport                    107     64    16        32/32         8/8      0
+  world_affairs                         159     64    16        32/32         8/8      0
+
+  Total: 1136 train + 304 test = 1440
+  Train language: EN=534 (47.0%) | TR=602 (53.0%)
+  Test language:  EN=152 (50.0%) | TR=152 (50.0%)
+  Train text length: min=18, median=44, max=398, mean=69
+  Test text length:  min=18, median=40, max=398, mean=66
+
+======================================================================
+  Secondary Niche Dataset
+======================================================================
+  Target per label: 32 train + 8 test
+  Language split target: 50% EN / 50% TR
+  Valid labels: 149
+
+  WARNING: No data for 'disasters_other' — skipping
+  Label                                Pool  Train  Test  EN/TR Train  EN/TR Test  Short
+  ---------------------------------- ----- ------ ----- ------------ ----------- ------
+  accidents_incidents                    55     32     8         6/26         4/4      0
+  animal_welfare                          5      0     5          0/0         3/2     35
+  animals_other                           1      0     1          0/0         1/0     39
+  animation_comics                       25     17     8          9/8         4/4     15
+  aquatic_marine_life                     4      0     4          0/0         2/2     36
+  armed_conflicts_wars                   63     32     8        16/16         4/4      0
+  artificial_intelligence               116     32     8        16/16         4/4      0
+  automotive_reviews                     31     23     8        11/12         4/4      9
+  autonomous_vehicles                     3      0     3          0/0         1/2     37
+  aviation                               20     12     8         0/12         4/4     20
+  baking_desserts                         7      3     4          3/0         4/0     33
+  banking_monetary_policy                29     21     8         1/20         4/4     11
+  basketball                             48     32     8         2/30         4/4      0
+  beverages                               6      0     6          0/0         4/2     34
+  biology_genetics                       30     22     8        12/10         4/4     10
+  birds_insects                           3      0     3          0/0         1/2     37
+  books_literature                       56     32     8        16/16         4/4      0
+  business_other                         29     21     8        10/11         4/4     11
+  career_skills_training                  2      0     2          0/0         2/0     38
+  celebrity_pop_culture                  73     32     8        16/16         4/4      0
+  charity_nonprofits                     19     11     8          2/9         4/4     21
+  climate_change                         12      4     8          1/3         4/4     28
+  combat_sports                          10      2     8          1/1         4/4     30
+  conservation_biodiversity               9      2     7          0/2         3/4     31
+  corporate_news                         44     32     8        16/16         4/4      0
+  court_trials                           26     18     8         10/8         4/4     14
+  cricket_rugby                         127     32     8         32/0         8/0      0
+  criminal_cases                        111     32     8        16/16         4/4      0
+  cryptocurrency_blockchain              17     10     7         0/10         3/4     23
+  cultural_heritage                      50     32     8        10/22         4/4      0
+  cybercrime                              4      0     4          0/0         1/3     36
+  cybersecurity_privacy                  29     21     8         18/3         4/4     11
+  cycling_endurance                       1      0     1          0/0         0/1     39
+  dating_relationships                    1      0     1          0/0         1/0     39
+  death_memorials                         7      1     6          0/1         2/4     33
+  defense_aerospace_tech                 48     32     8         0/32         4/4      0
+  demographics_population                 3      0     3          0/0         0/3     37
+  disasters_other                         0      0     0          0/0         0/0     40
+  diseases_conditions                    23     15     8         4/11         4/4     17
+  diy_crafts                             12      6     6          6/0         4/2     28
+  dogs_cats_pets                          9      3     6          3/0         4/2     31
+  earth_ocean_sciences                    9      4     5          4/0         4/1     31
+  education_other                         7      0     7          0/0         3/4     33
+  elections_campaigns                    15      7     8          1/6         4/4     25
+  electric_vehicles                      25     17     8         6/11         4/4     15
+  emergency_response                      1      0     1          0/0         0/1     39
+  entertainment_other                    12      4     8          1/3         4/4     28
+  environment_other                       6      2     4          0/2         0/4     34
+  esports                                 1      0     1          0/0         1/0     39
+  family_parenting                        9      2     7          2/0         4/3     31
+  fashion_beauty                         65     32     8         29/3         4/4      0
+  film_cinema                           108     32     8        16/16         4/4      0
+  finance_other                           3      0     3          0/0         3/0     37
+  fitness_wellness                        3      0     3          0/0         2/1     37
+  food_culture_trends                     9      3     6          0/3         2/4     31
+  food_industry                          18     11     7         0/11         3/4     22
+  food_other                              1      0     1          0/0         1/0     39
+  football_soccer                       195     32     8        16/16         4/4      0
+  fossil_fuels                           17     11     6         0/11         2/4     23
+  game_development                       17      9     8          6/3         4/4     23
+  gaming_hardware                         6      0     6          0/0         4/2     34
+  gaming_industry                        39     31     8         4/27         4/4      1
+  gaming_other                            6      1     5          1/0         4/1     34
+  geopolitics_diplomacy                  69     32     8        16/16         4/4      0
+  government_operations                  66     32     8        12/20         4/4      0
+  hardware_devices                      198     32     8        16/16         4/4      0
+  health_other                            8      3     5          3/0         4/1     32
+  healthcare_systems                      8      0     8          0/0         4/4     32
+  higher_education                       18     10     8          1/9         4/4     22
+  home_garden                            53     32     8         31/1         4/4      0
+  humanitarian_crises                     8      0     8          0/0         4/4     32
+  humor_comedy                           17     12     5         12/0         4/1     23
+  immigration_migration                   6      1     5          1/0         4/1     34
+  insurance                               3      0     3          0/0         3/0     37
+  international_organizations             2      0     2          0/0         0/2     38
+  international_trade                    53     32     8        16/16         4/4      0
+  k12_education                          17     10     7         0/10         3/4     23
+  law_crime_other                         1      0     1          0/0         0/1     39
+  law_enforcement                        48     32     8         8/24         4/4      0
+  legal_analysis                          9      2     7          2/0         4/3     31
+  legislation_regulation                 33     25     8         4/21         4/4      7
+  lifestyle_other                        19     11     8          3/8         4/4     21
+  local_government                       20     13     7         0/13         3/4     20
+  macroeconomics                         32     24     8         2/22         4/4      8
+  manufacturing_industry                 14      8     6          0/8         2/4     26
+  maritime_shipping                       2      0     2          0/0         0/2     38
+  marketing_advertising                  21     13     8         13/0         4/4     19
+  mathematics_computing_theory            7      1     6          0/1         2/4     33
+  medical_research                       19     11     8          3/8         4/4     21
+  medical_treatments                     12      4     8          4/0         4/4     28
+  mental_health                          17      9     8          4/5         4/4     23
+  mobile_gaming                           1      0     1          0/0         0/1     39
+  motorsports                            24     16     8          8/8         4/4     16
+  music                                  66     32     8        16/16         4/4      0
+  natural_disasters                      28     20     8         5/15         4/4     12
+  natural_resources                      10      4     6          0/4         2/4     30
+  nature_outdoors                         3      0     3          0/0         2/1     37
+  nutrition_diet                         19     11     8          3/8         4/4     21
+  olympics_athletics                     45     32     8        15/17         4/4      0
+  online_learning_edtech                  2      0     2          0/0         1/1     38
+  organized_crime                         4      0     4          0/0         2/2     36
+  pc_console_gaming                      86     32     8        16/16         4/4      0
+  peace_processes                         5      0     5          0/0         3/2     35
+  performing_arts                        14      8     6          0/8         2/4     26
+  personal_finance                       54     32     8         27/5         4/4      0
+  pharmaceuticals_drugs                   8      2     6          2/0         4/2     32
+  physics_chemistry                      12      4     8          2/2         4/4     28
+  political_movements                    20     12     8          5/7         4/4     20
+  political_parties                      28     20     8         1/19         4/4     12
+  politics_other                          8      1     7          0/1         3/4     32
+  pollution_waste                        12      6     6          0/6         2/4     28
+  public_health                          18     10     8          5/5         4/4     22
+  public_policy_debate                   18     10     8          4/6         4/4     22
+  public_transit                          3      0     3          0/0         1/2     37
+  real_estate_construction               30     22     8         7/15         4/4     10
+  recipes_cooking                        28     20     8         20/0         4/4     12
+  religion_spirituality                  32     24     8         0/24         2/6      8
+  renewable_energy                       14      6     8          1/5         4/4     26
+  restaurants_dining                      7      2     5          0/2         1/4     33
+  retail_ecommerce                       27     19     8         12/7         4/4     13
+  robotics_automation                     4      0     4          0/0         2/2     36
+  science_other                           8      0     8          0/0         4/4     32
+  severe_weather                         14      6     8          3/3         4/4     26
+  social_issues_equality                 25     17     8         3/14         4/4     15
+  social_media_platforms                 27     19     8         6/13         4/4     13
+  social_sciences                        47     32     8        12/20         4/4      0
+  society_other                          41     32     8        11/21         4/4      0
+  software_development                  352     32     8        16/16         4/4      0
+  space_astronomy                        73     32     8        16/16         4/4      0
+  sports_other                           29     21     8         21/0         4/4     11
+  startups_entrepreneurship              45     32     8         24/8         4/4      0
+  stock_markets                          66     32     8        16/16         4/4      0
+  student_life                            1      0     1          0/0         1/0     39
+  sustainability                          2      0     2          0/0         2/0     38
+  tabletop_games                          4      0     4          0/0         4/0     36
+  teaching_pedagogy                       1      0     1          0/0         0/1     39
+  technology_other                       17     11     6         11/0         4/2     23
+  tennis_racket_sports                   50     32     8         25/7         4/4      0
+  terrorism_extremism                    11      3     8          1/2         4/4     29
+  travel_tourism                         30     22     8        11/11         4/4     10
+  tv_streaming                           96     32     8        16/16         4/4      0
+  vehicles_other                         23     15     8         14/1         4/4     17
+  visual_arts_photography                55     32     8        16/16         4/4      0
+  volleyball                             10      6     4          0/6         0/4     30
+  weather_forecasts                      12      8     4          0/8         0/4     28
+  white_collar_crime                     15      8     7          0/8         3/4     25
+  wildlife_zoology                       10      2     8          2/0         4/4     30
+  workforce_labor                        51     32     8         24/8         4/4      0
+  world_affairs_other                     1      0     1          0/0         1/0     39
+
+  Total: 1914 train + 939 test = 2853
+  Train language: EN=871 (45.5%) | TR=1043 (54.5%)
+  Test language:  EN=472 (50.3%) | TR=467 (49.7%)
+  Train text length: min=18, median=40, max=447, mean=60
+  Test text length:  min=18, median=40, max=413, mean=60
+
+======================================================================
+  Coverage Summary
+======================================================================
+  Secondary niches with NO data (1): ['disasters_other']
+  Secondary niches below target (110): animal_welfare(5), animals_other(1), animation_comics(25), aquatic_marine_life(4), automotive_reviews(31), autonomous_vehicles(3), aviation(20), baking_desserts(7), banking_monetary_policy(29), beverages(6), biology_genetics(30), birds_insects(3), business_other(29), career_skills_training(2), charity_nonprofits(19), climate_change(12), combat_sports(10), conservation_biodiversity(9), court_trials(26), cryptocurrency_blockchain(17), cybercrime(4), cybersecurity_privacy(29), cycling_endurance(1), dating_relationships(1), death_memorials(7), demographics_population(3), diseases_conditions(23), diy_crafts(12), dogs_cats_pets(9), earth_ocean_sciences(9), education_other(7), elections_campaigns(15), electric_vehicles(25), emergency_response(1), entertainment_other(12), environment_other(6), esports(1), family_parenting(9), finance_other(3), fitness_wellness(3), food_culture_trends(9), food_industry(18), food_other(1), fossil_fuels(17), game_development(17), gaming_hardware(6), gaming_other(6), health_other(8), healthcare_systems(8), higher_education(18), humanitarian_crises(8), humor_comedy(17), immigration_migration(6), insurance(3), international_organizations(2), k12_education(17), law_crime_other(1), legal_analysis(9), lifestyle_other(19), local_government(20), manufacturing_industry(14), maritime_shipping(2), marketing_advertising(21), mathematics_computing_theory(7), medical_research(19), medical_treatments(12), mental_health(17), mobile_gaming(1), motorsports(24), natural_disasters(28), natural_resources(10), nature_outdoors(3), nutrition_diet(19), online_learning_edtech(2), organized_crime(4), peace_processes(5), performing_arts(14), pharmaceuticals_drugs(8), physics_chemistry(12), political_movements(20), political_parties(28), politics_other(8), pollution_waste(12), public_health(18), public_policy_debate(18), public_transit(3), real_estate_construction(30), recipes_cooking(28), renewable_energy(14), restaurants_dining(7), retail_ecommerce(27), robotics_automation(4), science_other(8), severe_weather(14), social_issues_equality(25), social_media_platforms(27), sports_other(29), student_life(1), sustainability(2), tabletop_games(4), teaching_pedagogy(1), technology_other(17), terrorism_extremism(11), travel_tourism(30), vehicles_other(23), volleyball(10), weather_forecasts(12), white_collar_crime(15), wildlife_zoology(10), world_affairs_other(1)

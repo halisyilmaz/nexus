@@ -1,0 +1,44 @@
+{
+  "moods": [
+    {
+      "name": "hopeful",
+      "description": "Optimistic outlook, progress being made, positive developments expected, solutions emerging"
+    },
+    {
+      "name": "alarming",
+      "description": "Urgent warning, growing threat, dangerous situation escalating, immediate concern required"
+    },
+    {
+      "name": "inspiring",
+      "description": "Uplifting achievement, remarkable human accomplishment, acts of courage or generosity"
+    },
+    {
+      "name": "somber",
+      "description": "Sad and serious tone, loss, mourning, tragic outcomes, reflective grief"
+    },
+    {
+      "name": "controversial",
+      "description": "Divisive topic, strong opposing views, heated debate, polarizing opinions"
+    },
+    {
+      "name": "informative",
+      "description": "Neutral factual reporting, data-driven, educational content, objective analysis"
+    },
+    {
+      "name": "celebratory",
+      "description": "Joyful achievement, milestone reached, victory, successful outcome, festive"
+    },
+    {
+      "name": "tense",
+      "description": "High stakes situation, uncertainty, standoff, negotiations at critical point, anxiety"
+    },
+    {
+      "name": "curious",
+      "description": "Intriguing discovery, mystery, unexplained phenomenon, thought-provoking question"
+    },
+    {
+      "name": "critical",
+      "description": "Sharp criticism, exposing problems, holding power accountable, investigative scrutiny"
+    }
+  ]
+}

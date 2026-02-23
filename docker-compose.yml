@@ -1,0 +1,43 @@
+# NEXUS AI Engine
+services:
+  nexus-engine:
+    build:
+      context: ./ai-engine
+      dockerfile: Dockerfile
+    container_name: nexus-ai-engine
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 4G
+        reservations:
+          cpus: "0.5"
+          memory: 1G
+    ports:
+      - "8100:8100"
+    volumes:
+      - /home/halis/nexus/ai-engine/models:/app/models:ro
+      - /home/halis/nexus/config/taxonomy:/app/config/taxonomy:ro
+    environment:
+      AI_ENGINE_HOST: "0.0.0.0"
+      AI_ENGINE_PORT: "8100"
+      MODELS_DIR: /app/models
+      TAXONOMY_DIR: /app/config/taxonomy
+      OMP_NUM_THREADS: "2"
+      NEUTRAL_CONFIDENCE_THRESHOLD: ${NEUTRAL_CONFIDENCE_THRESHOLD:-0.65}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    user: "1000:1000"
+    healthcheck:
+      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/ai/health').read()" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 300s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+        compress: "true"
+        tag: "{{.Name}}"

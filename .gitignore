@@ -1,0 +1,30 @@
+# Environment
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Virtual environments
+.venv/
+.venv-build/
+venv/
+env/
+
+# ONNX Models (downloaded/quantized separately via build-and-ship.ps1, SCP'd to Pi)
+ai-engine/models/
+*.onnx
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/

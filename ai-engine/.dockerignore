@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.venv*/
+Dockerfile
+.dockerignore
+build-requirements.txt
+download_models.py
+models/

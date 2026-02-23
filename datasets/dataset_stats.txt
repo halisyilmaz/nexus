@@ -1,0 +1,66 @@
+================================================================================
+DATASET REPORT — Primary Category Classification (SetFit)
+================================================================================
+
+Train set size:  1672
+Test set size:   919
+Total:           2591
+Categories:      19
+
+--------------------------------------------------------------------------------
+Category                   Train   Test  EN_Tr  TR_Tr  EN_Te  TR_Te  Niches
+--------------------------------------------------------------------------------
+animals_nature                26      8     16     10      5      3       8
+business_industry            100     55     50     50     32     23       9
+disasters_weather             95     25     23     72      6     19       5
+education                     38     11     12     26      4      7       6
+entertainment_media          100    113     50     50     59     54      11
+environment_energy            66     17     16     50      4     13       8
+finance_economy              100     54     50     50     26     28       8
+food_drink                    65     17     38     27     10      7       7
+gaming                       100     34     50     50     16     18       8
+health_medicine               92     24     47     45     12     12       9
+law_crime                    100     48     50     50     16     32       9
+lifestyle_leisure            100     41     62     38     31     10       7
+politics_government          100     44     47     53     12     32       8
+science_research             100     44     50     50     23     21       9
+society_culture              100     43     50     50     13     30      10
+sports                       100    116     50     50     59     57      11
+technology                   100    168     50     50    127     41      10
+vehicles_transport            90     23     42     48     11     12       7
+world_affairs                100     34     50     50     14     20       8
+--------------------------------------------------------------------------------
+
+Text word count statistics (Train):
+count    1672.000000
+mean       55.029904
+std        51.929246
+min        15.000000
+25%        28.750000
+50%        38.000000
+75%        64.000000
+max       424.000000
+
+Title word count statistics (Train):
+count    1672.000000
+mean        9.342105
+std         3.778765
+min         2.000000
+25%         7.000000
+50%         9.000000
+75%        11.000000
+max        30.000000
+
+Language distribution (Train):
+language
+tr    869
+en    803
+
+Language distribution (Test):
+language
+en    480
+tr    439
+
+Under-represented categories (< 60 train examples):
+  animals_nature: 26 examples (consider augmenting)
+  education: 38 examples (consider augmenting)

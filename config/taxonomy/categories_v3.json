@@ -1,0 +1,742 @@
+{
+    "version": "3.0",
+    "description": "Production-ready MECE taxonomy for 2-stage hierarchical classification of RSS feeds, YouTube videos, and Reddit posts. Designed for SetFit + e5-base multilingual with 32 training examples per label. 19 categories, 149 niches.",
+    "classification_notes": {
+        "stage_1": "Classify into top-3 primary categories. If top-1 confidence >0.7, use only that category for Stage 2.",
+        "stage_2": "Score all niches of the selected category. Pick the single best niche.",
+        "labeling": "Single-label at both levels. Use top-K scoring at inference for multiple results.",
+        "input_format": "title [SEP] description (max 256 tokens). YouTube: title [SEP] description [SEP] channel_name. Reddit: title [SEP] body [SEP] subreddit_name.",
+        "description_purpose": "Descriptions are labeling guides for humans creating training examples. SetFit does not read these."
+    },
+    "categories": [
+        {
+            "id": 1,
+            "name": "politics_government",
+            "description": "Label articles about domestic government affairs, elections, political parties, legislation, public policy, and governance here. International diplomacy or foreign affairs should be labeled world_affairs instead.",
+            "niches": [
+                {
+                    "name": "elections_campaigns",
+                    "description": "National and local elections, campaigns, polling, referendums, and voter turnout."
+                },
+                {
+                    "name": "legislation_regulation",
+                    "description": "Laws, bills, parliamentary or congressional debates, regulatory changes, and executive orders."
+                },
+                {
+                    "name": "government_operations",
+                    "description": "Government administration, public officials, budget decisions, and bureaucracy."
+                },
+                {
+                    "name": "political_parties",
+                    "description": "Political party strategy, leadership contests, party conventions, and coalitions."
+                },
+                {
+                    "name": "political_movements",
+                    "description": "Protests, grassroots activism, political ideologies, and civic engagement."
+                },
+                {
+                    "name": "local_government",
+                    "description": "City and municipal politics, council meetings, zoning, and local civic affairs."
+                },
+                {
+                    "name": "public_policy_debate",
+                    "description": "Policy analysis, think tank reports, and public discourse on taxation, healthcare, or immigration policy."
+                },
+                {
+                    "name": "politics_other",
+                    "description": "Political topics that do not fit the above niches."
+                }
+            ]
+        },
+        {
+            "id": 2,
+            "name": "world_affairs",
+            "description": "Label articles about international relations, global conflicts, geopolitics, diplomacy, and military operations here. Domestic politics should be labeled politics_government instead.",
+            "niches": [
+                {
+                    "name": "geopolitics_diplomacy",
+                    "description": "Power dynamics between nations, alliances, sanctions, treaties, summits, and UN affairs."
+                },
+                {
+                    "name": "armed_conflicts_wars",
+                    "description": "Wars, military operations, troop deployments, cross-border disputes, civil wars, and guerrilla activity."
+                },
+                {
+                    "name": "terrorism_extremism",
+                    "description": "Terrorist attacks, counter-terrorism operations, radicalization, and extremist groups."
+                },
+                {
+                    "name": "humanitarian_crises",
+                    "description": "Refugees, internally displaced people, foreign aid, humanitarian operations, and NGO relief."
+                },
+                {
+                    "name": "peace_processes",
+                    "description": "Peace talks, ceasefires, peacekeeping forces, disarmament, and post-conflict reconstruction."
+                },
+                {
+                    "name": "international_organizations",
+                    "description": "UN, NATO, EU, WHO, WTO, and other international bodies and their decisions."
+                },
+                {
+                    "name": "world_affairs_other",
+                    "description": "International topics that do not fit the above niches."
+                }
+            ]
+        },
+        {
+            "id": 3,
+            "name": "business_industry",
+            "description": "Label articles about companies, corporations, entrepreneurship, management, industry trends, and commercial operations here. Financial markets and stock prices should be labeled finance_economy instead.",
+            "niches": [
+                {
+                    "name": "corporate_news",
+                    "description": "Major company news, earnings reports, mergers and acquisitions, IPOs, and corporate strategy."
+                },
+                {
+                    "name": "startups_entrepreneurship",
+                    "description": "New ventures, venture capital funding, accelerators, and early-stage company news."
+                },
+                {
+                    "name": "workforce_labor",
+                    "description": "Employment trends, hiring, layoffs, unions, strikes, remote work, and workplace culture."
+                },
+                {
+                    "name": "real_estate_construction",
+                    "description": "Commercial and residential property markets, construction industry, and housing development."
+                },
+                {
+                    "name": "retail_ecommerce",
+                    "description": "Retail chains, online shopping platforms, consumer spending, and supply chain logistics."
+                },
+                {
+                    "name": "marketing_advertising",
+                    "description": "Digital marketing, advertising campaigns, PR, branding, and media industry business."
+                },
+                {
+                    "name": "manufacturing_industry",
+                    "description": "Factories, industrial production, mining, chemicals, and heavy industry."
+                },
+                {
+                    "name": "business_other",
+                    "description": "Business topics that do not fit the above niches."
+                }
+            ]
+        },
+        {
+            "id": 4,
+            "name": "finance_economy",
+            "description": "Label articles about financial markets, banking, cryptocurrency, macroeconomic indicators, and personal finance here. Company operations and management should be labeled business_industry instead.",
+            "niches": [
+                {
+                    "name": "stock_markets",
+                    "description": "Stock exchanges, equities, bonds, index movements, commodities trading, and market analysis."
+                },
+                {
+                    "name": "banking_monetary_policy",
+                    "description": "Commercial banks, central banks, interest rate decisions, credit, and monetary policy."
+                },
+                {
+                    "name": "cryptocurrency_blockchain",
+                    "description": "Bitcoin, Ethereum, DeFi, NFTs, blockchain technology, and crypto regulations."
+                },
+                {
+                    "name": "macroeconomics",
+                    "description": "GDP, inflation, unemployment rates, trade balances, economic forecasts, and recession indicators."
+                },
+                {
+                    "name": "personal_finance",
+                    "description": "Budgeting, savings, retirement planning, taxes, credit scores, mortgages, and investment advice."
+                },
+                {
+                    "name": "insurance",
+                    "description": "Health insurance, life insurance, property insurance, and insurance industry news."
+                },
+                {
+                    "name": "international_trade",
+                    "description": "Tariffs, trade agreements, import/export policies, and global trade flows."
+                },
+                {
+                    "name": "finance_other",
+                    "description": "Finance and economy topics that do not fit the above niches."
+                }
+            ]
+        },
+        {
+            "id": 5,
+            "name": "technology",
+            "description": "Label articles about computing, software, hardware, AI, cybersecurity, and tech industry here. Includes defense and aerospace technology. Pure scientific research papers should be labeled science_research instead.",
+            "niches": [
+                {
+                    "name": "artificial_intelligence",
+                    "description": "Machine learning, large language models, neural networks, generative AI, and applied AI products."
+                },
+                {
+                    "name": "software_development",
+                    "description": "Programming languages, developer tools, open-source projects, APIs, DevOps, cloud platforms, and software engineering."
+                },
+                {
+                    "name": "hardware_devices",
+                    "description": "Smartphones, laptops, processors, GPUs, wearables, consumer electronics, and telecom infrastructure."
+                },
+                {
+                    "name": "cybersecurity_privacy",
+                    "description": "Data breaches, hacking, malware, ransomware, privacy regulations, and information security."
+                },
+                {
+                    "name": "social_media_platforms",
+                    "description": "Platform business news, algorithm changes, content moderation policies, and internet governance."
+                },
+                {
+                    "name": "robotics_automation",
+                    "description": "Industrial robots, autonomous systems, drones, and process automation technology."
+                },
+                {
+                    "name": "defense_aerospace_tech",
+                    "description": "Weapons systems, military AI, defense contractor technology, satellites, space launch vehicles, and aerospace engineering."
+                },
+                {
+                    "name": "technology_other",
+                    "description": "Technology topics that do not fit the above niches."
+                }
+            ]
+        },
+        {
+            "id": 6,
+            "name": "science_research",
+            "description": "Label articles about scientific research, academic studies, peer-reviewed discoveries, and space exploration here. Applied technology products should be labeled technology instead.",
+            "niches": [
+                {
+                    "name": "space_astronomy",
+                    "description": "Space exploration, NASA, ESA, astrophysics, exoplanets, telescopes, and rocket science discoveries."
+                },
+                {
+                    "name": "physics_chemistry",
+                    "description": "Particle physics, quantum mechanics, materials science, chemical research, and lab experiments."
+                },
+                {
+                    "name": "biology_genetics",
+                    "description": "Genomics, CRISPR, evolution, molecular biology, ecology, and biotechnology research."
+                },
+                {
+                    "name": "medical_research",
+                    "description": "Clinical trials, drug development research, epidemiology studies, and biomedical science papers."
+                },
+                {
+                    "name": "earth_ocean_sciences",
+                    "description": "Geology, paleontology, oceanography, plate tectonics, and planetary science."
+                },
+                {
+                    "name": "mathematics_computing_theory",
+                    "description": "Mathematical proofs, statistics, computational modeling, and theoretical computer science."
+                },
+                {
+                    "name": "social_sciences",
+                    "description": "Psychology, sociology, anthropology, archaeology, linguistics, and behavioral research."
+                },
+                {
+                    "name": "science_other",
+                    "description": "Scientific topics that do not fit the above niches."
+                }
+            ]
+        },
+        {
+            "id": 7,
+            "name": "health_medicine",
+            "description": "Label articles about clinical medicine, public health, diseases, mental health, and healthcare systems here. Non-medical wellness and fitness should be labeled lifestyle_leisure instead. Medical research papers should be labeled science_research instead.",
+            "niches": [
+                {
+                    "name": "diseases_conditions",
+                    "description": "Cancer, heart disease, diabetes, communicable diseases, chronic illness, and medical diagnoses."
+                },
+                {
+                    "name": "mental_health",
+                    "description": "Depression, anxiety, PTSD, psychiatry, psychology, therapy, and mental health awareness."
+                },
+                {
+                    "name": "public_health",
+                    "description": "Epidemics, pandemics, vaccines, disease prevention, health policy, and WHO guidance."
+                },
+                {
+                    "name": "pharmaceuticals_drugs",
+                    "description": "Drug approvals, pharmaceutical companies, medication side effects, and drug pricing."
+                },
+                {
+                    "name": "healthcare_systems",
+                    "description": "Hospitals, healthcare policy, health insurance, universal healthcare, and medical costs."
+                },
+                {
+                    "name": "nutrition_diet",
+                    "description": "Dietary guidelines, nutritional science, food safety, supplements, and clinical nutrition."
+                },
+                {
+                    "name": "medical_treatments",
+                    "description": "Surgery, therapies, medical devices, rehabilitation, and treatment breakthroughs."
+                },
+                {
+                    "name": "health_other",
+                    "description": "Health and medicine topics that do not fit the above niches."
+                }
+            ]
+        },
+        {
+            "id": 8,
+            "name": "environment_energy",
+            "description": "Label articles about climate change, conservation, pollution, sustainability, and energy systems here. Pure wildlife and pet content should be labeled animals_nature instead.",
+            "niches": [
+                {
+                    "name": "climate_change",
+                    "description": "Global warming data, emissions targets, climate policy, carbon footprint, and IPCC reports."
+                },
+                {
+                    "name": "renewable_energy",
+                    "description": "Solar, wind, hydro, nuclear energy, battery technology, and clean energy transition."
+                },
+                {
+                    "name": "fossil_fuels",
+                    "description": "Oil, gas, coal industries, drilling, pipelines, and petroleum market dynamics."
+                },
+                {
+                    "name": "conservation_biodiversity",
+                    "description": "Wildlife protection, endangered species policy, national parks, and biodiversity loss."
+                },
+                {
+                    "name": "pollution_waste",
+                    "description": "Air quality, water pollution, plastic waste, industrial contamination, and environmental cleanup."
+                },
+                {
+                    "name": "sustainability",
+                    "description": "Circular economy, green building, sustainable agriculture, ESG investing, and eco-friendly products."
+                },
+                {
+                    "name": "natural_resources",
+                    "description": "Water scarcity, deforestation, land use, mineral resources, and resource management."
+                },
+                {
+                    "name": "environment_other",
+                    "description": "Environment and energy topics that do not fit the above niches."
+                }
+            ]
+        },
+        {
+            "id": 9,
+            "name": "education",
+            "description": "Label articles about schools, universities, teaching, edtech, academic policy, and learning here. Scientific research papers should be labeled science_research instead.",
+            "niches": [
+                {
+                    "name": "higher_education",
+                    "description": "Universities, college admissions, campus life, tuition costs, and higher education policy."
+                },
+                {
+                    "name": "k12_education",
+                    "description": "Primary and secondary schools, school boards, curriculum debates, and childhood education."
+                },
+                {
+                    "name": "online_learning_edtech",
+                    "description": "Online courses, MOOCs, educational software, AI tutors, and distance learning platforms."
+                },
+                {
+                    "name": "career_skills_training",
+                    "description": "Professional certifications, vocational training, bootcamps, and lifelong learning."
+                },
+                {
+                    "name": "student_life",
+                    "description": "Student experiences, campus culture, student loans, and youth academic issues."
+                },
+                {
+                    "name": "teaching_pedagogy",
+                    "description": "Teaching methods, teacher policy, education reform, and educational research."
+                },
+                {
+                    "name": "education_other",
+                    "description": "Education topics that do not fit the above niches."
+                }
+            ]
+        },
+        {
+            "id": 10,
+            "name": "sports",
+            "description": "Label articles about physical athletic competitions, professional leagues, tournaments, and sporting events here. Esports and competitive gaming should be labeled gaming instead.",
+            "niches": [
+                {
+                    "name": "football_soccer",
+                    "description": "Global soccer/football leagues, FIFA, UEFA, World Cup, Premier League, La Liga, and match results."
+                },
+                {
+                    "name": "basketball",
+                    "description": "NBA, EuroLeague, FIBA, college basketball, and basketball leagues worldwide."
+                },
+                {
+                    "name": "volleyball",
+                    "description": "FIVB, indoor volleyball, beach volleyball, and volleyball leagues worldwide."
+                },
+                {
+                    "name": "tennis_racket_sports",
+                    "description": "Tennis Grand Slams, badminton, squash, table tennis, and padel."
+                },
+                {
+                    "name": "combat_sports",
+                    "description": "Boxing, MMA, UFC, wrestling, judo, karate, and martial arts competitions."
+                },
+                {
+                    "name": "motorsports",
+                    "description": "Formula 1, NASCAR, MotoGP, rally racing, IndyCar, and endurance races."
+                },
+                {
+                    "name": "cricket_rugby",
+                    "description": "Cricket (IPL, Test, ODI), rugby union, rugby league, and Commonwealth sports."
+                },
+                {
+                    "name": "olympics_athletics",
+                    "description": "Olympic and Paralympic Games, track and field, swimming, gymnastics, and multi-sport events."
+                },
+                {
+                    "name": "cycling_endurance",
+                    "description": "Tour de France, cycling, marathon running, triathlon, and endurance sports."
+                },
+                {
+                    "name": "sports_other",
+                    "description": "Sports that do not fit the above niches, including golf, skiing, water sports, baseball, American football, ice hockey, and equestrian."
+                }
+            ]
+        },
+        {
+            "id": 11,
+            "name": "entertainment_media",
+            "description": "Label articles about movies, TV, music, celebrities, performing arts, animation, humor, and media industry here. Includes influencer and creator content when about entertainment or pop culture.",
+            "niches": [
+                {
+                    "name": "film_cinema",
+                    "description": "Movies, box office results, film festivals, directors, and film reviews."
+                },
+                {
+                    "name": "tv_streaming",
+                    "description": "Television series, streaming platforms (Netflix, Disney+), broadcast networks, and show reviews."
+                },
+                {
+                    "name": "music",
+                    "description": "Musical artists, album releases, concerts, music genres, festivals, and music industry news."
+                },
+                {
+                    "name": "celebrity_pop_culture",
+                    "description": "Celebrity news, influencer drama, red carpets, gossip, awards ceremonies, and pop culture commentary."
+                },
+                {
+                    "name": "performing_arts",
+                    "description": "Theater, Broadway, dance, opera, stand-up comedy, and live stage performances."
+                },
+                {
+                    "name": "animation_comics",
+                    "description": "Anime, manga, animated films, cartoons, comic books, and graphic novels."
+                },
+                {
+                    "name": "books_literature",
+                    "description": "Novels, book reviews, bestseller lists, publishing industry, and literary awards."
+                },
+                {
+                    "name": "humor_comedy",
+                    "description": "Internet memes, satire, parodies, comedic content, and humor across all platforms."
+                },
+                {
+                    "name": "visual_arts_photography",
+                    "description": "Art exhibitions, galleries, painting, sculpture, photography, and contemporary art."
+                },
+                {
+                    "name": "entertainment_other",
+                    "description": "Entertainment and media topics that do not fit the above niches."
+                }
+            ]
+        },
+        {
+            "id": 12,
+            "name": "gaming",
+            "description": "Label articles about video games, esports, tabletop games, game development, and the gaming industry here.",
+            "niches": [
+                {
+                    "name": "pc_console_gaming",
+                    "description": "AAA game releases, platform exclusives, PC gaming, PlayStation, Xbox, Nintendo, and game reviews."
+                },
+                {
+                    "name": "mobile_gaming",
+                    "description": "iOS and Android games, free-to-play titles, and casual mobile gaming."
+                },
+                {
+                    "name": "esports",
+                    "description": "Competitive gaming tournaments, professional esports teams, league standings, and prize pools."
+                },
+                {
+                    "name": "game_development",
+                    "description": "Game design, Unity, Unreal Engine, indie game development, and game modding."
+                },
+                {
+                    "name": "gaming_hardware",
+                    "description": "Gaming consoles, GPUs, VR headsets, gaming peripherals, and gaming PC builds."
+                },
+                {
+                    "name": "tabletop_games",
+                    "description": "Board games, card games, TTRPGs (D&D, Pathfinder), and miniature wargaming."
+                },
+                {
+                    "name": "gaming_industry",
+                    "description": "Game publisher business news, studio acquisitions, game sales data, and industry trends."
+                },
+                {
+                    "name": "gaming_other",
+                    "description": "Gaming topics that do not fit the above niches."
+                }
+            ]
+        },
+        {
+            "id": 13,
+            "name": "law_crime",
+            "description": "Label articles about courts, legal proceedings, law enforcement, and criminal events here. Political legislation should be labeled politics_government instead.",
+            "niches": [
+                {
+                    "name": "criminal_cases",
+                    "description": "Homicides, assaults, robberies, shootings, drug crimes, and reported criminal events."
+                },
+                {
+                    "name": "court_trials",
+                    "description": "High-profile trials, verdicts, sentencing, appeals, and legal rulings."
+                },
+                {
+                    "name": "law_enforcement",
+                    "description": "Police operations, investigations, arrests, surveillance, and policing policy."
+                },
+                {
+                    "name": "white_collar_crime",
+                    "description": "Fraud, embezzlement, insider trading, corporate scandals, and antitrust cases."
+                },
+                {
+                    "name": "cybercrime",
+                    "description": "Online fraud, identity theft, hacking crimes, dark web activities, and digital forensics."
+                },
+                {
+                    "name": "organized_crime",
+                    "description": "Drug cartels, human trafficking, gang activity, and organized criminal networks."
+                },
+                {
+                    "name": "legal_analysis",
+                    "description": "Constitutional law discussions, legal commentary, and landmark legal decisions analysis."
+                },
+                {
+                    "name": "law_crime_other",
+                    "description": "Law and crime topics that do not fit the above niches."
+                }
+            ]
+        },
+        {
+            "id": 14,
+            "name": "society_culture",
+            "description": "Label articles about social issues, demographics, religion, family, cultural heritage, diversity, and community affairs here. Political policy debate should be labeled politics_government instead.",
+            "niches": [
+                {
+                    "name": "social_issues_equality",
+                    "description": "Inequality, discrimination, racism, gender issues, LGBTQ rights, and social justice movements."
+                },
+                {
+                    "name": "religion_spirituality",
+                    "description": "Religious institutions, faith communities, theological debates, interfaith dialogue, and spiritual practices."
+                },
+                {
+                    "name": "family_parenting",
+                    "description": "Parenting advice, family dynamics, marriage, divorce, childcare, and pregnancy."
+                },
+                {
+                    "name": "immigration_migration",
+                    "description": "Immigration policy effects, migrant communities, diaspora experiences, and integration."
+                },
+                {
+                    "name": "cultural_heritage",
+                    "description": "Cultural festivals, traditions, indigenous cultures, museums, historical preservation, and customs."
+                },
+                {
+                    "name": "demographics_population",
+                    "description": "Census data, population trends, aging societies, birth rates, and urbanization."
+                },
+                {
+                    "name": "charity_nonprofits",
+                    "description": "Charitable giving, NGOs, volunteer work, humanitarian organizations, and social services."
+                },
+                {
+                    "name": "death_memorials",
+                    "description": "Obituaries, memorial services, funerals, and remembrance of notable figures."
+                },
+                {
+                    "name": "society_other",
+                    "description": "Society and culture topics that do not fit the above niches."
+                }
+            ]
+        },
+        {
+            "id": 15,
+            "name": "lifestyle_leisure",
+            "description": "Label articles about fashion, beauty, travel, home living, wellness, and DIY projects here. Clinical medical advice should be labeled health_medicine instead. How-to content should be classified by its topic (cooking how-tos go to food_drink, finance how-tos go to finance_economy).",
+            "niches": [
+                {
+                    "name": "fashion_beauty",
+                    "description": "Clothing trends, fashion weeks, cosmetics, skincare routines, grooming, and designer brands."
+                },
+                {
+                    "name": "travel_tourism",
+                    "description": "Destinations, hotel reviews, airline experiences, backpacking, and travel guides."
+                },
+                {
+                    "name": "home_garden",
+                    "description": "Interior design, home organization, gardening, landscaping, and home improvement projects."
+                },
+                {
+                    "name": "fitness_wellness",
+                    "description": "Exercise routines, gym culture, yoga, meditation, and physical wellbeing."
+                },
+                {
+                    "name": "diy_crafts",
+                    "description": "Hands-on making and building projects: woodworking, sewing, knitting, 3D printing, electronics tinkering, and maker culture."
+                },
+                {
+                    "name": "dating_relationships",
+                    "description": "Dating advice, relationship guidance, breakups, and interpersonal dynamics."
+                },
+                {
+                    "name": "lifestyle_other",
+                    "description": "Lifestyle and leisure topics that do not fit the above niches."
+                }
+            ]
+        },
+        {
+            "id": 16,
+            "name": "food_drink",
+            "description": "Label articles about cooking, dining, culinary trends, recipes, and beverages here. Clinical nutritional science should be labeled health_medicine instead.",
+            "niches": [
+                {
+                    "name": "recipes_cooking",
+                    "description": "Home cooking instructions, meal prep, recipe collections, and cooking techniques."
+                },
+                {
+                    "name": "restaurants_dining",
+                    "description": "Restaurant reviews, chef profiles, dining culture, and food criticism."
+                },
+                {
+                    "name": "baking_desserts",
+                    "description": "Pastry making, baking techniques, cake decorating, and confectioneries."
+                },
+                {
+                    "name": "beverages",
+                    "description": "Coffee culture, wine, craft beer, cocktails, tea, and non-alcoholic drinks."
+                },
+                {
+                    "name": "food_culture_trends",
+                    "description": "Food trends, vegan and vegetarian lifestyles, food festivals, and culinary traditions."
+                },
+                {
+                    "name": "food_industry",
+                    "description": "Food supply chains, agriculture business, supermarkets, and food safety regulations."
+                },
+                {
+                    "name": "food_other",
+                    "description": "Food and drink topics that do not fit the above niches."
+                }
+            ]
+        },
+        {
+            "id": 17,
+            "name": "vehicles_transport",
+            "description": "Label articles about cars, electric vehicles, public transit, aviation, and transportation infrastructure here.",
+            "niches": [
+                {
+                    "name": "automotive_reviews",
+                    "description": "Car reviews, auto shows, new model launches, and traditional automaker news."
+                },
+                {
+                    "name": "electric_vehicles",
+                    "description": "EVs, Tesla, charging infrastructure, battery technology, and EV adoption trends."
+                },
+                {
+                    "name": "autonomous_vehicles",
+                    "description": "Self-driving cars, ADAS technology, autonomous trucking, and regulatory frameworks."
+                },
+                {
+                    "name": "aviation",
+                    "description": "Airlines, aircraft, flight routes, airport operations, and aerospace manufacturing."
+                },
+                {
+                    "name": "public_transit",
+                    "description": "Trains, buses, metro systems, urban mobility, ride-sharing, and e-scooters."
+                },
+                {
+                    "name": "maritime_shipping",
+                    "description": "Cargo shipping, port logistics, cruise lines, and maritime industry."
+                },
+                {
+                    "name": "vehicles_other",
+                    "description": "Vehicle and transport topics that do not fit the above niches."
+                }
+            ]
+        },
+        {
+            "id": 18,
+            "name": "animals_nature",
+            "description": "Label articles about domestic pets, wildlife, animal behavior, and the natural world here. Environmental policy and conservation politics should be labeled environment_energy instead.",
+            "niches": [
+                {
+                    "name": "dogs_cats_pets",
+                    "description": "Pet care, dog and cat breeds, pet training, pet health, and domestic animal stories."
+                },
+                {
+                    "name": "wildlife_zoology",
+                    "description": "Wild animal observations, species discoveries, animal behavior research, and safari wildlife."
+                },
+                {
+                    "name": "aquatic_marine_life",
+                    "description": "Fish, ocean creatures, aquariums, marine biology observations, and coral reefs."
+                },
+                {
+                    "name": "birds_insects",
+                    "description": "Birdwatching, ornithology, insect life, beekeeping, and entomology."
+                },
+                {
+                    "name": "animal_welfare",
+                    "description": "Animal rescues, shelters, adoption, animal rights activism, and cruelty cases."
+                },
+                {
+                    "name": "nature_outdoors",
+                    "description": "Hiking, national parks, forests, mountains, rivers, and outdoor nature experiences."
+                },
+                {
+                    "name": "animals_other",
+                    "description": "Animal and nature topics that do not fit the above niches."
+                }
+            ]
+        },
+        {
+            "id": 19,
+            "name": "disasters_weather",
+            "description": "Label articles about natural disasters, severe weather events, accidents, and emergency response here. Climate change policy should be labeled environment_energy instead.",
+            "niches": [
+                {
+                    "name": "weather_forecasts",
+                    "description": "Daily weather reports, temperature changes, storm tracking, and seasonal forecasts."
+                },
+                {
+                    "name": "natural_disasters",
+                    "description": "Earthquakes, hurricanes, tsunamis, volcanic eruptions, wildfires, and floods."
+                },
+                {
+                    "name": "accidents_incidents",
+                    "description": "Transportation accidents, industrial accidents, building collapses, and explosion events."
+                },
+                {
+                    "name": "emergency_response",
+                    "description": "FEMA, rescue operations, evacuation orders, emergency management, and civil defense."
+                },
+                {
+                    "name": "severe_weather",
+                    "description": "Tornadoes, blizzards, heat waves, droughts, and extreme weather warnings."
+                },
+                {
+                    "name": "disasters_other",
+                    "description": "Disaster and weather topics that do not fit the above niches."
+                }
+            ]
+        }
+    ]
+}

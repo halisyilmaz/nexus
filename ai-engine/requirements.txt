@@ -1,7 +1,7 @@
 # Runtime dependencies — what the ai-engine container needs to SERVE models.
 # No torch, no optimum. Models are pre-built on PC and copied in.
 onnxruntime==1.24.2
-transformers>=4.49,<5
+transformers>=4.48,<6
 fastapi==0.128.0
 uvicorn[standard]==0.40.0
 pydantic>=2.12,<3

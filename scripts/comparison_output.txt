@@ -1,0 +1,73 @@
+00:27:34 \u2502 INFO     \u2502 ======================================================================
+00:27:34 \u2502 INFO     \u2502 Evaluating Zero-Shot vs Trained Secondary Classification
+00:27:34 \u2502 INFO     \u2502 ======================================================================
+00:27:34 \u2502 INFO     \u2502 Loaded 939 test samples from secondary_test.csv
+00:27:34 \u2502 INFO     \u2502 
+Loading sentence-transformer: intfloat/multilingual-e5-base
+00:27:34 \u2502 INFO     \u2502 Use pytorch device_name: cuda:0
+00:27:34 \u2502 INFO     \u2502 Load pretrained SentenceTransformer: intfloat/multilingual-e5-base
+00:27:39 \u2502 INFO     \u2502 Extracting embeddings for 939 queries...
+
+Batches:   0%|          | 0/30 [00:00<?, ?it/s]
+Batches:   3%|3         | 1/30 [00:00<00:17,  1.62it/s]
+Batches:   7%|6         | 2/30 [00:00<00:12,  2.21it/s]
+Batches:  10%|#         | 3/30 [00:01<00:09,  2.93it/s]
+Batches:  13%|#3        | 4/30 [00:01<00:07,  3.52it/s]
+Batches:  17%|#6        | 5/30 [00:01<00:05,  4.17it/s]
+Batches:  20%|##        | 6/30 [00:01<00:04,  4.88it/s]
+Batches:  23%|##3       | 7/30 [00:01<00:04,  5.47it/s]
+Batches:  27%|##6       | 8/30 [00:01<00:03,  5.95it/s]
+Batches:  30%|###       | 9/30 [00:02<00:03,  6.32it/s]
+Batches:  33%|###3      | 10/30 [00:02<00:02,  6.85it/s]
+Batches:  37%|###6      | 11/30 [00:02<00:02,  7.23it/s]
+Batches:  40%|####      | 12/30 [00:02<00:02,  7.75it/s]
+Batches:  47%|####6     | 14/30 [00:02<00:01,  8.81it/s]
+Batches:  50%|#####     | 15/30 [00:02<00:01,  8.91it/s]
+Batches:  57%|#####6    | 17/30 [00:02<00:01,  9.93it/s]
+Batches:  63%|######3   | 19/30 [00:03<00:01, 10.73it/s]
+Batches:  70%|#######   | 21/30 [00:03<00:00, 11.52it/s]
+Batches:  77%|#######6  | 23/30 [00:03<00:00, 12.26it/s]
+Batches:  83%|########3 | 25/30 [00:03<00:00, 12.93it/s]
+Batches:  90%|######### | 27/30 [00:03<00:00, 13.64it/s]
+Batches:  97%|#########6| 29/30 [00:03<00:00, 14.47it/s]
+Batches: 100%|##########| 30/30 [00:03<00:00,  8.02it/s]
+00:27:43 \u2502 INFO     \u2502 Query extraction took 3.8s
+00:27:43 \u2502 INFO     \u2502 Building embeddings for all categories and niches...
+00:27:43 \u2502 INFO     \u2502 
+Loading trained Logistic Regression model...
+00:27:43 \u2502 INFO     \u2502 Predicting probabilities from trained model...
+00:27:43 \u2502 INFO     \u2502 Trained prediction took 0.0s
+00:27:43 \u2502 INFO     \u2502 
+Evaluating approach comparisons constrained by True Primary Category...
+00:27:43 \u2502 INFO     \u2502 
+\u250c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2510
+00:27:43 \u2502 INFO     \u2502 \u2502        SECONDARY CLASSIFICATION RESULTS       \u2502
+00:27:43 \u2502 INFO     \u2502 \u251d\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2525
+00:27:43 \u2502 INFO     \u2502 \u2502 Zero-Shot Accuracy:      0.4739                \u2502
+00:27:43 \u2502 INFO     \u2502 \u2502 Zero-Shot F1 (macro):    0.4460                \u2502
+00:27:43 \u2502 INFO     \u2502 \u251c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2524
+00:27:43 \u2502 INFO     \u2502 \u2502 Trained Accuracy:        0.4782                \u2502
+00:27:43 \u2502 INFO     \u2502 \u2502 Trained F1 (macro):      0.3863                \u2502
+00:27:43 \u2502 INFO     \u2502 \u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518
+
+00:27:43 \u2502 INFO     \u2502 Primary Category          | N    | ZS Acc  | Tr Acc  | Win/Loss  
+00:27:43 \u2502 INFO     \u2502 ----------------------------------------------------------------------
+00:27:43 \u2502 INFO     \u2502 animals_nature            | 31   | 0.4516  | 0.3226  | \U0001f534 ZS wins (+-12.9%)
+00:27:43 \u2502 INFO     \u2502 business_industry         | 63   | 0.4127  | 0.3175  | \U0001f534 ZS wins (+-9.5%)
+00:27:43 \u2502 INFO     \u2502 disasters_weather         | 29   | 0.7586  | 0.7586  | \u26aa Tie (++0.0%)
+00:27:43 \u2502 INFO     \u2502 education                 | 28   | 0.1786  | 0.4643  | \U0001f7e2 TR wins (++28.6%)
+00:27:43 \u2502 INFO     \u2502 entertainment_media       | 75   | 0.5067  | 0.5733  | \U0001f7e2 TR wins (++6.7%)
+00:27:43 \u2502 INFO     \u2502 environment_energy        | 46   | 0.5000  | 0.5870  | \U0001f7e2 TR wins (++8.7%)
+00:27:43 \u2502 INFO     \u2502 finance_economy           | 52   | 0.6154  | 0.5385  | \U0001f534 ZS wins (+-7.7%)
+00:27:43 \u2502 INFO     \u2502 food_drink                | 37   | 0.5946  | 0.4054  | \U0001f534 ZS wins (+-18.9%)
+00:27:43 \u2502 INFO     \u2502 gaming                    | 41   | 0.3171  | 0.3659  | \U0001f7e2 TR wins (++4.9%)
+00:27:43 \u2502 INFO     \u2502 health_medicine           | 59   | 0.5254  | 0.3559  | \U0001f534 ZS wins (+-16.9%)
+00:27:43 \u2502 INFO     \u2502 law_crime                 | 47   | 0.3617  | 0.3617  | \u26aa Tie (++0.0%)
+00:27:43 \u2502 INFO     \u2502 lifestyle_leisure         | 42   | 0.6190  | 0.6190  | \u26aa Tie (++0.0%)
+00:27:43 \u2502 INFO     \u2502 politics_government       | 62   | 0.2903  | 0.4032  | \U0001f7e2 TR wins (++11.3%)
+00:27:43 \u2502 INFO     \u2502 science_research          | 59   | 0.4237  | 0.4746  | \U0001f7e2 TR wins (++5.1%)
+00:27:43 \u2502 INFO     \u2502 society_culture           | 61   | 0.5082  | 0.5410  | \U0001f7e2 TR wins (++3.3%)
+00:27:43 \u2502 INFO     \u2502 sports                    | 69   | 0.6232  | 0.5797  | \U0001f534 ZS wins (+-4.3%)
+00:27:43 \u2502 INFO     \u2502 technology                | 58   | 0.4828  | 0.5517  | \U0001f7e2 TR wins (++6.9%)
+00:27:43 \u2502 INFO     \u2502 vehicles_transport        | 40   | 0.4250  | 0.4500  | \U0001f7e2 TR wins (++2.5%)
+00:27:43 \u2502 INFO     \u2502 world_affairs             | 40   | 0.3500  | 0.4000  | \U0001f7e2 TR wins (++5.0%)

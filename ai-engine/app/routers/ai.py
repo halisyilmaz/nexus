@@ -10,15 +10,14 @@ from app.schemas.responses import (
 )
 from app.services.sentiment import analyze_sentiment_batch
 from app.services.embedding import (
-    embed_passage, embed_query, embed_texts,
+    embed_texts,
     classify_articles_batch_hierarchical,
 )
 
 logger = logging.getLogger(__name__)
 
-# Global lock to prevent ONNX from simultaneously processing multiple heavy batches.
-# This ensures that our peak RAM usage remains around ~3GB even if 40 concurrent requests arrive,
-# completely avoiding a 4GB Docker OOM crash.
+# Global lock to prevent concurrent ONNX inference.
+# Single backbone session — one lock suffices for all tasks.
 _inference_lock = threading.Lock()
 
 router = APIRouter(prefix="/ai", tags=["ai"])
@@ -26,44 +25,32 @@ router = APIRouter(prefix="/ai", tags=["ai"])
 
 @router.post("/analyze/batch", response_model=AnalyzeBatchResponse)
 def analyze_batch(req: AnalyzeBatchRequest):
-    """Batch analysis: sentiment + embedding + classification in minimal forward passes.
+    """Batch analysis: embedding + sentiment + classification in minimal passes.
 
-    Declared as a sync handler so FastAPI runs it in a threadpool,
-    preventing blocking ONNX inference from stalling the event loop.
-
-    - Single ONNX forward pass for all embeddings
-    - One ONNX forward pass per language for sentiment
-    - Single matrix multiply for all classifications
+    Unified mmBERT-base backbone:
+    - _inference_lock wraps only the ONNX forward pass (embed_texts).
+    - Sentiment (LogReg) and classification (LogReg/cosine) run after the lock
+      is released — they do not touch the ONNX session.
     """
     try:
         texts = [item.text for item in req.items]
-        languages = [item.language for item in req.items]
 
+        # Lock only the ONNX session — releases before LogReg/cosine work.
         with _inference_lock:
-            # Single forward pass for all embeddings
-            prefixed = [f"passage: {t}" for t in texts]
-            embeddings = embed_texts(prefixed)
+            embeddings = embed_texts(texts)
 
-            # One forward pass per language for sentiment
-            sentiments: list[dict | None] = [None] * len(texts)
-            for lang in set(languages):
-                indices = [i for i, l in enumerate(languages) if l == lang]
-                lang_texts = [texts[i] for i in indices]
-                lang_results = analyze_sentiment_batch(lang_texts, lang)
-                for idx, result in zip(indices, lang_results):
-                    sentiments[idx] = result
+        # Sentiment via LogReg on pre-computed embeddings (no ONNX, no lock).
+        sentiments = analyze_sentiment_batch(texts, embeddings=embeddings)
 
-            # Classification with optional feed-level hints
-            category_hints = [
-                (item.primary_category_hint, item.secondary_category_hint)
-                for item in req.items
-            ]
-            # Only pass hints if any are actually set (preserves vectorized fast path)
-            has_hints = any(h[0] or h[1] for h in category_hints)
-            classifications = classify_articles_batch_hierarchical(
-                embeddings,
-                category_hints=category_hints if has_hints else None,
-            )
+        # Classification — always pass hints; function partitions hinted/unhinted.
+        category_hints = [
+            (item.primary_category_hint, item.secondary_category_hint)
+            for item in req.items
+        ]
+        classifications = classify_articles_batch_hierarchical(
+            embeddings,
+            category_hints=category_hints,
+        )
 
         result = AnalyzeBatchResponse(
             results=[
@@ -89,10 +76,7 @@ def embed(req: EmbedRequest):
     """
     try:
         with _inference_lock:
-            if req.is_query:
-                emb = embed_query(req.text)
-            else:
-                emb = embed_passage(req.text)
+            emb = embed_texts([req.text])[0]
         return EmbedResponse(embedding=emb.tolist())
     except RuntimeError as e:
         raise HTTPException(status_code=503, detail=str(e))
@@ -105,12 +89,9 @@ def embed_batch(req: EmbedBatchRequest):
     Sync handler — auto-threadpooled by FastAPI to avoid blocking the event loop.
     """
     try:
-        prefix = "query: " if req.is_query else "passage: "
-        prefixed = [f"{prefix}{t}" for t in req.texts]
-        
         with _inference_lock:
-            embeddings = embed_texts(prefixed)
-            
+            embeddings = embed_texts(req.texts)
+
         result = EmbedBatchResponse(embeddings=[e.tolist() for e in embeddings])
         gc.collect()
         return result

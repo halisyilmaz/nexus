@@ -1,6 +1,9 @@
 """
-Sentiment analysis service — routes EN/TR texts to appropriate model,
-applies confidence-based neutral detection at configurable threshold.
+Sentiment analysis service — LogReg head on frozen mmBERT-base embeddings.
+
+Replaces the previous ONNX-per-language approach with a single multilingual
+backbone + trained LogReg classifier (head_sentiment). The language parameter
+is informational only — the unified model handles all languages.
 """
 
 import logging
@@ -8,103 +11,64 @@ import logging
 import numpy as np
 
 from app.config import settings
-from app.models.loader import get_session, get_tokenizer
+from app.models.loader import is_loaded, get_classifier, get_label_map
+from app.services.embedding import embed_texts
 
 logger = logging.getLogger(__name__)
 
-
-def _softmax(logits: np.ndarray) -> np.ndarray:
-    exp = np.exp(logits - np.max(logits, axis=-1, keepdims=True))
-    return exp / np.sum(exp, axis=-1, keepdims=True)
+_NEUTRAL = {"label": "neutral", "score": 0.0, "confidence": 0.0}
 
 
-def analyze_sentiment(text: str, language: str) -> dict:
-    """
-    Analyze sentiment of a single text.
+def analyze_sentiment_batch(
+    texts: list[str],
+    language: str = "en",
+    embeddings: np.ndarray | None = None,
+) -> list[dict]:
+    """Batch sentiment analysis using LogReg on pre-computed or fresh embeddings.
+
+    Args:
+        texts:      list of input texts (used only when embeddings is None)
+        language:   informational only \u2014 single multilingual backbone handles all
+        embeddings: optional pre-computed (N, 768) embeddings; avoids re-embedding
 
     Returns:
-        {
-            "label": "positive" | "negative" | "neutral",
-            "score": float (-1.0 to 1.0),
-            "confidence": float (0.0 to 1.0)
-        }
+        list of {"label": str, "score": float, "confidence": float}
     """
-    model_name = f"sentiment_{language}"
-    session = get_session(model_name)
-    tokenizer = get_tokenizer(model_name)
-
-    inputs = tokenizer(
-        text,
-        return_tensors="np",
-        truncation=True,
-        max_length=512,
-        padding=True,
-    )
-
-    ort_inputs = {k: v for k, v in inputs.items() if k in [i.name for i in session.get_inputs()]}
-    logits = session.run(None, ort_inputs)[0]
-    probs = _softmax(logits)[0]
-
-    confidence = float(np.max(probs))
-    predicted_idx = int(np.argmax(probs))
-
-    # Both EN (siebert) and TR (savasy) models use the same label order:
-    # index 1 = positive, index 0 = negative
-    raw_label = "positive" if predicted_idx == 1 else "negative"
-
-    # Confidence-based neutral detection
-    if confidence < settings.neutral_confidence_threshold:
-        label = "neutral"
-        score = 0.0
-    else:
-        label = raw_label
-        score = float(probs[1]) - float(probs[0])  # positive - negative → [-1, 1]
-
-    return {
-        "label": label,
-        "score": round(score, 4),
-        "confidence": round(confidence, 4),
-    }
-
-
-def analyze_sentiment_batch(texts: list[str], language: str) -> list[dict]:
-    """Batch sentiment analysis — single ONNX forward pass for all texts.
-
-    All texts must share the same language. The tokenizer pads/truncates
-    them into a single tensor and ONNX runs one session.run() call.
-    """
-    if not texts:
+    n = len(embeddings) if embeddings is not None else len(texts)
+    if n == 0:
         return []
 
-    model_name = f"sentiment_{language}"
-    session = get_session(model_name)
-    tokenizer = get_tokenizer(model_name)
+    if not is_loaded("head_sentiment"):
+        logger.warning("head_sentiment classifier not loaded, returning neutral for all")
+        return [_NEUTRAL.copy() for _ in range(n)]
 
-    inputs = tokenizer(
-        texts,
-        return_tensors="np",
-        truncation=True,
-        max_length=512,
-        padding=True,
-    )
+    if embeddings is None:
+        embeddings = embed_texts(texts)  # (N, 768)
 
-    ort_inputs = {k: v for k, v in inputs.items() if k in [i.name for i in session.get_inputs()]}
-    logits = session.run(None, ort_inputs)[0]  # (N, 2)
-    probs = _softmax(logits)  # (N, 2)
+    clf = get_classifier("head_sentiment")
+    label_map = get_label_map("head_sentiment")
+
+    probs = clf.predict_proba(embeddings)  # (N, num_classes)
+
+    # Resolve positive/negative indices once per call.
+    pos_idx = next((i for i, v in label_map.items() if v == "positive"), None)
+    neg_idx = next((i for i, v in label_map.items() if v == "negative"), None)
 
     results = []
-    for i in range(len(texts)):
+    for i in range(n):
         p = probs[i]
-        confidence = float(np.max(p))
         predicted_idx = int(np.argmax(p))
-        raw_label = "positive" if predicted_idx == 1 else "negative"
+        confidence = float(p[predicted_idx])
+        raw_label = label_map[predicted_idx]
 
         if confidence < settings.neutral_confidence_threshold:
             label = "neutral"
             score = 0.0
         else:
             label = raw_label
-            score = float(p[1]) - float(p[0])
+            pos_prob = float(p[pos_idx]) if pos_idx is not None else 0.0
+            neg_prob = float(p[neg_idx]) if neg_idx is not None else 0.0
+            score = pos_prob - neg_prob
 
         results.append({
             "label": label,

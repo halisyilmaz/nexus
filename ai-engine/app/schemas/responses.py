@@ -44,4 +44,5 @@ class EmbedBatchResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     models_loaded: list[str]
+    taxonomy_loaded: bool
     memory_mb: float

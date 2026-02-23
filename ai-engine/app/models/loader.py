@@ -1,12 +1,12 @@
 """
-ONNX model loader — loads 3 ONNX sessions at startup into a module-level dict.
+ONNX model loader — loads the unified mmBERT-base backbone session
+and all LogReg classifier heads at startup.
 """
 
 import json
 import logging
 from pathlib import Path
 
-import numpy as np
 import onnxruntime as ort
 from transformers import AutoTokenizer
 import joblib
@@ -14,17 +14,12 @@ import joblib
 logger = logging.getLogger(__name__)
 
 _sessions: dict[str, ort.InferenceSession] = {}
+_session_input_names: dict[str, set[str]] = {}  # cached at load time; avoids per-call get_inputs()
 _tokenizers: dict[str, AutoTokenizer] = {}
 _classifiers: dict[str, object] = {}
 _label_maps: dict[str, dict[int, str]] = {}
 
-MODEL_NAMES = ["sentiment_en", "sentiment_tr", "embedding"]
-
-HF_IDS = {
-    "sentiment_en": "siebert/sentiment-roberta-large-english",
-    "sentiment_tr": "savasy/bert-base-turkish-sentiment-cased",
-    "embedding": "intfloat/multilingual-e5-base",
-}
+MODEL_NAMES = ["backbone"]
 
 # Tokenizer files that must exist alongside model_quantized.onnx.
 # These are created by download_models.py / optimum export on the PC
@@ -38,7 +33,7 @@ SESSION_OPTIONS.inter_op_num_threads = 2
 
 
 def load_all(models_dir: Path) -> None:
-    """Load all ONNX sessions and tokenizers from disk."""
+    """Load the backbone ONNX session, tokenizer, and all classifier heads."""
     for name in MODEL_NAMES:
         model_path = models_dir / name / "model_quantized.onnx"
         if not model_path.exists():
@@ -46,7 +41,6 @@ def load_all(models_dir: Path) -> None:
             continue
 
         # Validate tokenizer files exist before attempting to load.
-        # If missing, the user must run build-and-ship.ps1 on the PC first.
         missing = [
             f for f in REQUIRED_TOKENIZER_FILES
             if not (models_dir / name / f).exists()
@@ -61,38 +55,54 @@ def load_all(models_dir: Path) -> None:
             continue
 
         logger.info("Loading ONNX session: %s", name)
-        _sessions[name] = ort.InferenceSession(
+        sess = ort.InferenceSession(
             str(model_path),
             sess_options=SESSION_OPTIONS,
             providers=["CPUExecutionProvider"],
         )
+        _sessions[name] = sess
+        # Cache allowed input names once at load time — avoids repeated
+        # get_inputs() calls on every inference invocation.
+        _session_input_names[name] = {i.name for i in sess.get_inputs()}
 
-        logger.info("Loading tokenizer: %s", HF_IDS[name])
+        logger.info("Loading tokenizer from: %s", models_dir / name)
         _tokenizers[name] = AutoTokenizer.from_pretrained(str(models_dir / name))
 
-    logger.info("Loaded %d/%d models", len(_sessions), len(MODEL_NAMES))
+    logger.info("Loaded %d/%d ONNX models", len(_sessions), len(MODEL_NAMES))
 
     # Load Scikit-Learn Classifiers (.joblib files)
+    # Expected: head_primary, head_secondary, head_sentiment
     classifiers_dir = models_dir / "classifiers"
     if classifiers_dir.exists():
         for category_dir in classifiers_dir.iterdir():
-            if category_dir.is_dir():
-                for joblib_file in category_dir.glob("*.joblib"):
-                    clf_name = joblib_file.stem  # e.g., 'head_primary'
-                    logger.info("Loading Scikit-Learn classifier: %s", clf_name)
-                    try:
-                        _classifiers[clf_name] = joblib.load(str(joblib_file))
-                        # Attempt to load corresponding label_map.json
-                        label_map_file = category_dir / "label_map.json"
-                        if label_map_file.exists():
-                            with open(label_map_file, "r", encoding="utf-8") as f:
-                                # Convert keys to int
-                                raw_map = json.load(f)
-                                _label_maps[clf_name] = {int(k): v for k, v in raw_map.items()}
-                    except Exception as e:
-                        logger.error("Failed to load classifier %s: %s", joblib_file.name, e)
-    
-    logger.info("Loaded %d logistic regression classifiers", len(_classifiers))
+            if not category_dir.is_dir():
+                continue
+            joblib_files = list(category_dir.glob("*.joblib"))
+            if len(joblib_files) > 1:
+                logger.error(
+                    "Multiple .joblib files found in '%s': %s — "
+                    "each classifier directory must contain exactly one .joblib. "
+                    "Remove stale files from previous training runs before deploying.",
+                    category_dir, [f.name for f in joblib_files],
+                )
+                continue
+            if not joblib_files:
+                continue
+            joblib_file = joblib_files[0]
+            clf_name = joblib_file.stem
+            logger.info("Loading classifier: %s", clf_name)
+            try:
+                _classifiers[clf_name] = joblib.load(str(joblib_file))
+                # Load the co-located label_map.json (one per directory, stem-matched by convention)
+                label_map_file = category_dir / "label_map.json"
+                if label_map_file.exists():
+                    with open(label_map_file, "r", encoding="utf-8") as f:
+                        raw_map = json.load(f)
+                        _label_maps[clf_name] = {int(k): v for k, v in raw_map.items()}
+            except Exception as e:
+                logger.error("Failed to load classifier %s: %s", joblib_file.name, e)
+
+    logger.info("Loaded %d classifier heads", len(_classifiers))
 
 
 def get_session(name: str) -> ort.InferenceSession:
@@ -100,6 +110,11 @@ def get_session(name: str) -> ort.InferenceSession:
     if name not in _sessions:
         raise RuntimeError(f"Model '{name}' not loaded")
     return _sessions[name]
+
+
+def get_session_input_names(name: str) -> set[str]:
+    """Return the set of valid input tensor names for a session (cached at load time)."""
+    return _session_input_names.get(name, set())
 
 
 def get_tokenizer(name: str) -> AutoTokenizer:

@@ -36,8 +36,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="OASIS AI Engine",
-    version="4.0.0",
+    title="Nexus AI Engine",
+    version="5.0.0",
     lifespan=lifespan,
 )
 

@@ -1,5 +1,7 @@
-# Build-only dependencies — used on Windows PC to export and quantize models.
+# Build-only dependencies — used on Windows PC to export, quantize, and train.
 # Never installed on the Raspberry Pi. See scripts/build-and-ship.ps1.
 torch
 optimum[onnxruntime]
-transformers
+transformers>=4.48
+sentence-transformers>=3.0
+datasets

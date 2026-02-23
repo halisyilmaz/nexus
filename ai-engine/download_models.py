@@ -1,10 +1,14 @@
 """
-Idempotent model exporter for OASIS AI Engine.
+Idempotent model exporter for Nexus AI Engine.
 
-Downloads HuggingFace models, exports to ONNX format, and applies INT8
-dynamic quantization targeting ARM64 (Raspberry Pi 5).
+Downloads the unified mmBERT-base backbone from HuggingFace, exports to
+ONNX format, and applies INT8 dynamic quantization targeting ARM64
+(Raspberry Pi 5).
 
-Idempotency: skips a model if all required output files already exist.
+Single model architecture:
+  - backbone (jhu-clsp/mmBERT-base) → embeddings, classification, sentiment
+
+Idempotency: skips the model if all required output files already exist.
 No checksum validation is performed — delete the model directory to
 force a re-export.
 
@@ -25,16 +29,8 @@ os.environ.setdefault("ORT_LOGGING_LEVEL", "3")
 MODELS_DIR = Path(os.environ.get("MODELS_DIR", "./models"))
 
 MODELS = {
-    "sentiment_en": {
-        "hf_id": "siebert/sentiment-roberta-large-english",
-        "task": "text-classification",
-    },
-    "sentiment_tr": {
-        "hf_id": "savasy/bert-base-turkish-sentiment-cased",
-        "task": "text-classification",
-    },
-    "embedding": {
-        "hf_id": "intfloat/multilingual-e5-base",
+    "backbone": {
+        "hf_id": "jhu-clsp/mmBERT-base",
         "task": "feature-extraction",
     },
 }
@@ -56,7 +52,6 @@ def export_and_quantize(hf_id: str, task: str, output_dir: Path) -> None:
     """
     from optimum.onnxruntime import (
         ORTModelForFeatureExtraction,
-        ORTModelForSequenceClassification,
         ORTQuantizer,
     )
     from optimum.onnxruntime.configuration import AutoQuantizationConfig
@@ -66,11 +61,7 @@ def export_and_quantize(hf_id: str, task: str, output_dir: Path) -> None:
 
     # --- Export to ONNX ---
     print(f"  Exporting {hf_id} to ONNX...")
-    if task == "feature-extraction":
-        model = ORTModelForFeatureExtraction.from_pretrained(hf_id, export=True)
-    else:
-        model = ORTModelForSequenceClassification.from_pretrained(hf_id, export=True)
-
+    model = ORTModelForFeatureExtraction.from_pretrained(hf_id, export=True)
     model.save_pretrained(output_dir)
     del model
     gc.collect()

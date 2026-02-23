@@ -1,6 +1,7 @@
 """
-Embedding service — e5-base embed with passage:/query: prefixes.
-Also handles zero-shot classification via cosine similarity against taxonomy embeddings.
+Embedding service — unified mmBERT-base backbone.
+No prefix convention (unlike E5's passage:/query:).
+Also handles classification via cosine similarity against taxonomy embeddings.
 """
 
 import logging
@@ -8,7 +9,7 @@ import logging
 import numpy as np
 
 from app.config import settings
-from app.models.loader import get_session, get_tokenizer, is_loaded, get_classifier, get_label_map
+from app.models.loader import get_session, get_session_input_names, get_tokenizer, is_loaded, get_classifier, get_label_map
 from app.taxonomy import (
     get_primary_names, get_subcategory_names,
     get_primary_embeddings, get_subcategory_embeddings,
@@ -25,23 +26,25 @@ def _normalize(vectors: np.ndarray) -> np.ndarray:
 
 
 def embed_texts(texts: list[str]) -> np.ndarray:
+    """Embed a list of texts using the unified mmBERT-base backbone.
+
+    No prefix convention — mmBERT doesn't use passage:/query: prefixes.
+    Returns numpy array of shape (N, 768), L2-normalized.
     """
-    Embed a list of texts using e5-base.
-    Texts should already include 'passage:' or 'query:' prefix.
-    Returns numpy array of shape (N, 768).
-    """
-    session = get_session("embedding")
-    tokenizer = get_tokenizer("embedding")
+    session = get_session("backbone")
+    tokenizer = get_tokenizer("backbone")
 
     inputs = tokenizer(
         texts,
         return_tensors="np",
         truncation=True,
-        max_length=512,
+        max_length=settings.backbone_max_length,
         padding=True,
     )
 
-    ort_inputs = {k: v for k, v in inputs.items() if k in [i.name for i in session.get_inputs()]}
+    # Use input names cached at model load time — avoids repeated get_inputs() syscall.
+    input_names = get_session_input_names("backbone")
+    ort_inputs = {k: v for k, v in inputs.items() if k in input_names}
     outputs = session.run(None, ort_inputs)[0]
 
     # Mean pooling over token dimension
@@ -52,16 +55,6 @@ def embed_texts(texts: list[str]) -> np.ndarray:
     embeddings = sum_embeddings / np.maximum(sum_mask, 1e-9)
 
     return _normalize(embeddings)
-
-
-def embed_passage(text: str) -> np.ndarray:
-    """Embed a single passage text. Returns shape (768,)."""
-    return embed_texts([f"passage: {text}"])[0]
-
-
-def embed_query(text: str) -> np.ndarray:
-    """Embed a single query text. Returns shape (768,)."""
-    return embed_texts([f"query: {text}"])[0]
 
 
 def _classify_moods(emb_1d: np.ndarray, top_k: int = 3) -> list[dict]:
@@ -265,52 +258,13 @@ def classify_article_hierarchical(
     return _classify_single_emb(emb, top_k=top_k, primary_hint=primary_hint, secondary_hint=secondary_hint)
 
 
-def classify_articles_batch_hierarchical(
-    embeddings: np.ndarray,
-    top_k: int = 3,
-    category_hints: list[tuple[str | None, str | None]] | None = None,
-) -> list[dict]:
-    """Hierarchical classification for N articles with optional category hints.
-
-    For articles with hints, delegates to _classify_single_emb which handles
-    the constraint logic. For articles without hints, uses vectorized Stage 1
-    (single matmul) then per-article Stage 2.
-
-    Args:
-        embeddings: (N, 768) article embeddings
-        top_k: number of top entries per article for UI display
-        category_hints: optional list of (primary_hint, secondary_hint) per article
+def _classify_batch_no_hints(embs: np.ndarray, top_k: int) -> list[dict]:
+    """Vectorised Stage-1 (single matmul) + per-article Stage-2 for a slice of
+    *unhinted* articles.  `embs` must already be L2-normalised.
     """
-    n = embeddings.shape[0]
-    if n == 0:
-        return []
-
+    n = embs.shape[0]
     primary_embs = get_primary_embeddings()
     mood_emb = get_mood_embeddings()
-
-    empty = {
-        "primary_category": None, "secondary_category": None,
-        "primary_score": None, "secondary_score": None,
-        "top_primaries": [], "top_secondaries": [],
-        "moods": [], "primary_mood": None,
-    }
-    if primary_embs is None or mood_emb is None:
-        return [empty] * n
-
-    embs = _normalize(embeddings)  # (N, 768)
-
-    # If any article has hints, use per-article path for those
-    if category_hints is not None:
-        results: list[dict] = []
-        for i in range(n):
-            p_hint, s_hint = category_hints[i]
-            results.append(_classify_single_emb(
-                embs[i], top_k=top_k,
-                primary_hint=p_hint, secondary_hint=s_hint,
-            ))
-        return results
-
-    # ── No hints: fully vectorized path (original behavior) ─────────────
     primary_names = get_primary_names()
     moods_list = get_moods()
     gap_threshold = settings.classification_gap_threshold
@@ -321,10 +275,10 @@ def classify_articles_batch_hierarchical(
         label_map = get_label_map("head_primary")
         probs = head_primary.predict_proba(embs)  # (N, num_classes)
         all_primary_scores = np.zeros((n, num_primaries), dtype=np.float32)
-        for i, cat_name in label_map.items():
+        for clf_idx, cat_name in label_map.items():
             if cat_name in primary_names:
-                idx = primary_names.index(cat_name)
-                all_primary_scores[:, idx] = probs[:, i]
+                tax_idx = primary_names.index(cat_name)
+                all_primary_scores[:, tax_idx] = probs[:, clf_idx]
     else:
         all_primary_scores = embs @ primary_embs.T  # (N, P)
 
@@ -408,3 +362,66 @@ def classify_articles_batch_hierarchical(
         })
 
     return results
+
+
+def classify_articles_batch_hierarchical(
+    embeddings: np.ndarray,
+    top_k: int = 3,
+    category_hints: list[tuple[str | None, str | None]] | None = None,
+) -> list[dict]:
+    """Hierarchical classification for N articles with optional category hints.
+
+    Partitions the batch into two sets:
+    - *Hinted* articles (feed has a primary/secondary category set): routed
+      through the per-article constraint path.
+    - *Unhinted* articles: processed via the vectorised Stage-1 matmul, which
+      is 10-25x faster on a batch and must not be bypassed because a single
+      other article in the batch has a hint.
+
+    Args:
+        embeddings:      (N, 768) article embeddings
+        top_k:           number of top entries per article for UI display
+        category_hints:  optional list of (primary_hint, secondary_hint) per article
+    """
+    n = embeddings.shape[0]
+    if n == 0:
+        return []
+
+    primary_embs = get_primary_embeddings()
+    mood_emb = get_mood_embeddings()
+
+    empty = {
+        "primary_category": None, "secondary_category": None,
+        "primary_score": None, "secondary_score": None,
+        "top_primaries": [], "top_secondaries": [],
+        "moods": [], "primary_mood": None,
+    }
+    if primary_embs is None or mood_emb is None:
+        return [empty] * n
+
+    embs = _normalize(embeddings)  # (N, 768)
+
+    # Partition indices by whether the article carries a feed-level hint.
+    if category_hints is not None:
+        hinted_idx   = [i for i, (p, s) in enumerate(category_hints) if p or s]
+        unhinted_idx = [i for i, (p, s) in enumerate(category_hints) if not (p or s)]
+    else:
+        hinted_idx   = []
+        unhinted_idx = list(range(n))
+
+    results: list[dict | None] = [None] * n
+
+    # Per-article path for articles that have feed-level category constraints.
+    for i in hinted_idx:
+        p_hint, s_hint = category_hints[i]  # type: ignore[index]
+        results[i] = _classify_single_emb(
+            embs[i], top_k=top_k, primary_hint=p_hint, secondary_hint=s_hint,
+        )
+
+    # Vectorised path for all remaining articles (single Stage-1 matmul).
+    if unhinted_idx:
+        unhinted_results = _classify_batch_no_hints(embs[unhinted_idx], top_k)
+        for j, i in enumerate(unhinted_idx):
+            results[i] = unhinted_results[j]
+
+    return results  # type: ignore[return-value]

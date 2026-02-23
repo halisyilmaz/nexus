@@ -47,13 +47,12 @@ def load_taxonomy(taxonomy_dir: Path) -> None:
 def compute_taxonomy_embeddings(embed_fn) -> None:
     """Pre-compute embeddings for all primary, subcategory, and mood descriptions.
 
-    Uses 'passage:' prefix for symmetric similarity — categories are passages
-    about a topic, not short queries.
+    mmBERT doesn't use any prefix convention (unlike E5's passage:/query:).
     """
     global _primary_embeddings, _subcategory_embeddings, _mood_embeddings
 
     # Primary embeddings: (N_primaries, 768)
-    primary_texts = [f"passage: {p['description']}" for p in _primaries]
+    primary_texts = [p['description'] for p in _primaries]
     _primary_embeddings = embed_fn(primary_texts)
 
     # Subcategory embeddings: list of (N_subs, 768) per primary
@@ -61,13 +60,13 @@ def compute_taxonomy_embeddings(embed_fn) -> None:
     for primary in _primaries:
         subs = primary.get("niches", [])
         if subs:
-            sub_texts = [f"passage: {s['description']}" for s in subs]
+            sub_texts = [s['description'] for s in subs]
             _subcategory_embeddings.append(embed_fn(sub_texts))
         else:
             _subcategory_embeddings.append(np.empty((0, _primary_embeddings.shape[1])))
 
     # Mood embeddings: (N_moods, 768)
-    mood_texts = [f"passage: {m['description']}" for m in _moods]
+    mood_texts = [m['description'] for m in _moods]
     _mood_embeddings = embed_fn(mood_texts)
 
     total_subs = sum(e.shape[0] for e in _subcategory_embeddings)

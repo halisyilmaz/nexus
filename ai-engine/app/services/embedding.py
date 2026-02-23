@@ -93,26 +93,25 @@ def _secondary_scores_for_primary(
     emb_1d: np.ndarray,
     primary_idx: int,
 ) -> np.ndarray:
-    """Compute per-subcategory scores within one primary.
-
-    Uses head_secondary LogReg (masked to valid niches) when loaded,
-    cosine similarity against taxonomy embeddings otherwise.
+    """Compute per-subcategory scores within one primary via zero-shot cosine similarity
+    against taxonomy description embeddings.
     """
     sub_names = get_subcategory_names(primary_idx)
     if not sub_names:
         return np.empty(0, dtype=np.float32)
 
-    if is_loaded("head_secondary"):
-        head = get_classifier("head_secondary")
-        lmap = get_label_map("head_secondary")
-        all_probs = head.predict_proba(emb_1d.reshape(1, -1))[0]
-        # Map through clf.classes_ — predict_proba columns align with classes_, not 0..N
-        col_names = [lmap[int(c)] for c in head.classes_]
-        scores = np.zeros(len(sub_names), dtype=np.float32)
-        for j, niche in enumerate(sub_names):
-            if niche in col_names:
-                scores[j] = float(all_probs[col_names.index(niche)])
-        return scores
+# TODO: Re-enable this when head_secondary is available
+#    if is_loaded("head_secondary"):
+#        head = get_classifier("head_secondary")
+#        lmap = get_label_map("head_secondary")
+#        all_probs = head.predict_proba(emb_1d.reshape(1, -1))[0]
+#        # Map through clf.classes_ — predict_proba columns align with classes_, not 0..N
+#        col_names = [lmap[int(c)] for c in head.classes_]
+#        scores = np.zeros(len(sub_names), dtype=np.float32)
+#        for j, niche in enumerate(sub_names):
+#            if niche in col_names:
+#                scores[j] = float(all_probs[col_names.index(niche)])
+#        return scores
 
     sub_embs = get_subcategory_embeddings(primary_idx)
     return (sub_embs @ emb_1d).astype(np.float32)

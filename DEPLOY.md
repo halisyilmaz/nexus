@@ -78,6 +78,9 @@ git remote add worker ssh://halis@192.168.1.151:/home/halis/nexus.git
 
 > **Only needed when: first deploy, GTE model changes, or training data changes.**
 > `build-and-ship.ps1` ships existing `.joblib` files automatically — skip this step on code-only deploys.
+```powershell
+.\scripts\build-and-ship.ps1
+```
 
 ```powershell
 & .\ai-engine\.venv-build\Scripts\Activate.ps1
@@ -89,8 +92,6 @@ python scripts/train_frozen_secondary.py
 # Optional: compare cosine vs LogReg accuracy on test datasets (both levels)
 python scripts/compare_classifiers.py
 ```
-
-> `train_frozen_sentiment.py` is **deprecated** — sentiment is now direct ONNX inference, no LogReg head needed.
 
 ### Step 2 — Build models and ship to Pi (dev machine)
 

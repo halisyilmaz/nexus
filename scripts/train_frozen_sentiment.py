@@ -98,9 +98,10 @@ def load_english_data(max_samples: int) -> tuple[list[str], list[str]]:
     np.random.seed(RANDOM_STATE)
     np.random.shuffle(combined)
     combined = combined[:max_samples]
-    texts, labels = zip(*combined)
+    texts_t, labels_t = zip(*combined)
+    texts, labels = list(texts_t), list(labels_t)
     log.info("  English total (SST-2 + IMDB, capped at %d): %d", max_samples, len(texts))
-    return list(texts), list(labels)
+    return texts, labels
 
 
 def load_turkish_data(max_samples: int) -> tuple[list[str], list[str]]:
